@@ -1,4 +1,4 @@
-import { recordTopic, humanClick, slowHumanClick, humanType, hover, fieldByLabel } from '../../lib/recorder.js'
+import { recordTopic, humanClick, slowHumanClick, humanType, hover, fieldByLabel, inLatest } from '../../lib/recorder.js'
 import { seedSampleData } from '../../../helpers/seedSampleData.js'
 
 // Creating a service from the sample "Sunday Worship" template, filling a scripture slot and two
@@ -8,7 +8,7 @@ import { seedSampleData } from '../../../helpers/seedSampleData.js'
 // to the open menu rather than the whole page (a service type and a template share a name).
 async function chooseFromSelect(fieldSelector, optionText) {
   await humanClick(fieldSelector)
-  const option = await $(`.v-overlay--active .v-list-item*=${optionText}`)
+  const option = await inLatest('.v-overlay--active', `.v-list-item*=${optionText}`)
   await humanClick(option)
 }
 
@@ -54,7 +54,7 @@ recordTopic('Building a service', {
     await fillSlot('Song Placeholder')
     await humanType(await fieldByLabel('Search songs'), 'Holy')
     await song.waitFor()
-    await slowHumanClick(await $('.v-dialog .v-list-item*=Holy, Holy, Holy'))
+    await slowHumanClick(await inLatest('.v-dialog', '.v-list-item*=Holy, Holy, Holy'))
     // The new song is selected, but the preview only fills in once one of its slides is clicked.
     const added = sayDuring('10-song-added')
     await $('.slide-row').waitForExist({ timeout: 10000 })
@@ -65,7 +65,7 @@ recordTopic('Building a service', {
     const second = sayDuring('11-second-song')
     await fillSlot('Song Placeholder')
     await humanType(await fieldByLabel('Search songs'), 'Be Thou')
-    await humanClick(await $('.v-dialog .v-list-item*=Be Thou My Vision'))
+    await humanClick(await inLatest('.v-dialog', '.v-list-item*=Be Thou My Vision'))
     await second.waitFor()
 
     // The app bar's Save; a freshly created service is unsaved until it's pressed.

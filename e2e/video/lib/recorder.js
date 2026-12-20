@@ -117,6 +117,18 @@ export async function humanPaste(elementOrSelector, text) {
   return el
 }
 
+// `selector` inside the most recently opened `scope` — e.g. an option in the dropdown that is
+// open right now (".v-overlay--active"), when a dialog's own overlay is active underneath it.
+// WebdriverIO's text selectors ("*=Text") can't be nested in CSS (".menu .item*=Text" is an
+// invalid selector), so the scope is found first and searched from.
+export async function inLatest(scope, selector) {
+  const scopes = await $$(scope)
+  if (scopes.length === 0) throw new Error(`Nothing matches ${scope}`)
+  const el = await scopes[scopes.length - 1].$(selector)
+  await el.waitForExist({ timeout: 15000 })
+  return el
+}
+
 // A Vuetify text field's <input> found by its visible label, scoped to `root` when given —
 // labels like "Search songs…" are stable user-facing copy, where generated ids are not.
 export async function fieldByLabel(labelText, root) {

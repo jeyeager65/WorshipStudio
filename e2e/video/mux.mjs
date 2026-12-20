@@ -153,6 +153,9 @@ const concatLabels = segments.map((segment, i) => {
 filterParts.push(`${concatLabels.join('')}concat=n=${segments.length}:v=0:a=1,apad[aout]`)
 
 const finalVideoPath = path.join(outDir, `${topic}.mp4`)
+// Written under a working name and renamed into place, so a video left open in a player (which
+// locks the file on Windows) costs a rename, not the whole encode — see the end of the file.
+const workingPath = path.join(outDir, `${topic}.encoding.mp4`)
 execFileSync(
   'ffmpeg',
   [
@@ -179,10 +182,22 @@ execFileSync(
     '-metadata:s:s:0', 'language=eng',
     '-t', (CARD_SECONDS + captureSeconds).toFixed(3),
     '-movflags', '+faststart',
-    finalVideoPath,
+    workingPath,
   ],
   { cwd: tmpDir, stdio: ['ignore', 'ignore', 'inherit'] },
 )
 
 fs.rmSync(tmpDir, { recursive: true, force: true })
-console.log(`[${topic}] wrote ${finalVideoPath} and ${finalSrtPath}`)
+
+let writtenPath = finalVideoPath
+try {
+  fs.rmSync(finalVideoPath, { force: true })
+  fs.renameSync(workingPath, finalVideoPath)
+} catch (error) {
+  if (!['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')
+  writtenPath = path.join(outDir, `${topic}-${stamp}.mp4`)
+  fs.renameSync(workingPath, writtenPath)
+  console.warn(`[${topic}] ${topic}.mp4 is open elsewhere (a video player?), so this one was saved alongside it.`)
+}
+console.log(`[${topic}] wrote ${writtenPath} and ${finalSrtPath}`)

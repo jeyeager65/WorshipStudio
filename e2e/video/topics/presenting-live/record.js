@@ -7,6 +7,7 @@ import {
   hover,
   fieldByLabel,
   parkPresentationWindow,
+  inLatest,
 } from '../../lib/recorder.js'
 import { seedSampleData } from '../../../helpers/seedSampleData.js'
 
@@ -128,7 +129,7 @@ recordTopic('Presenting live', {
     await humanClick(await $('.v-overlay--active .v-list-item'))
     await humanType(await fieldByLabel('Device Name', dialog), "Worship Leader's Phone")
     await humanClick(await dialog.$('.v-select*=Access Level'))
-    await humanClick(await $('.v-overlay--active .v-list-item*=Full Control'))
+    await humanClick(await inLatest('.v-overlay--active', '.v-list-item*=Full Control'))
     await pair.waitFor()
 
     await slowHumanClick('button*=Generate QR Code')
