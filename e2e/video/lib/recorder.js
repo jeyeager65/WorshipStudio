@@ -14,6 +14,7 @@ import {
   SLOW_CLICK_POST_MS,
   TYPE_CHAR_MS,
 } from './timing.mjs'
+import { glideCursorTo, screenCenterOf, stopCursorHelper } from './cursor.js'
 
 // Everything a topic's *.record.js needs to drive the app on camera: pin the window, start and
 // stop the capture, move the pointer like a person would, and — the part mux.mjs depends on —
@@ -41,7 +42,19 @@ export function topicOutDir(topic) {
 
 // --- Pointer and keyboard -------------------------------------------------------------------
 
-// A real, gliding cursor move + hover + click, instead of WebDriver's default instant/teleport
+// Glides the real, recorded cursor onto `el` (see cursor.js), then puts WebDriver's own pointer
+// there too so the app sees the hover. Scrolls first only if the element is off screen.
+async function pointAt(el, moveMs) {
+  if (!(await el.isDisplayed({ withinViewport: true }))) await el.scrollIntoView({ block: 'center' })
+  const { x, y } = await screenCenterOf(el)
+  await glideCursorTo(x, y, moveMs)
+  await browser
+    .action('pointer', { parameters: { pointerType: 'mouse' } })
+    .move({ duration: 0, origin: el })
+    .perform()
+}
+
+// A gliding cursor move + hover + click, instead of WebDriver's default instant/teleport
 // click — makes the recording read as a person driving the app rather than a script.
 export async function humanClick(
   elementOrSelector,
@@ -50,9 +63,10 @@ export async function humanClick(
   const el = typeof elementOrSelector === 'string' ? await $(elementOrSelector) : elementOrSelector
   await el.waitForExist({ timeout: 15000 })
   await el.waitForClickable({ timeout: 15000 })
+  await pointAt(el, moveMs)
   await browser
     .action('pointer', { parameters: { pointerType: 'mouse' } })
-    .move({ duration: moveMs, origin: el })
+    .move({ duration: 0, origin: el })
     .pause(settleMs)
     .down({ button: 0 })
     .pause(holdMs)
@@ -78,11 +92,7 @@ export async function slowHumanClick(elementOrSelector) {
 export async function hover(elementOrSelector, { moveMs = SLOW_CLICK_MOVE_MS } = {}) {
   const el = typeof elementOrSelector === 'string' ? await $(elementOrSelector) : elementOrSelector
   await el.waitForExist({ timeout: 15000 })
-  await el.scrollIntoView({ block: 'center' })
-  await browser
-    .action('pointer', { parameters: { pointerType: 'mouse' } })
-    .move({ duration: moveMs, origin: el })
-    .perform()
+  await pointAt(el, moveMs)
   return el
 }
 
@@ -223,6 +233,9 @@ export async function startRecording(topic) {
   const timings = JSON.parse(fs.readFileSync(timingsPath, 'utf-8'))
 
   pinWindowToTopLeft()
+  // Start the cursor somewhere neutral inside the frame, rather than wherever the operator's
+  // own mouse was left (possibly off the recorded region entirely).
+  await glideCursorTo(1400, 600, 0)
 
   fs.mkdirSync(outDir, { recursive: true })
   const capturePath = path.join(outDir, 'capture.mp4')
@@ -311,6 +324,7 @@ export async function startRecording(topic) {
     ffmpeg.stdin.write('q')
     ffmpeg.stdin.end()
     await new Promise((resolve) => ffmpeg.once('close', resolve))
+    stopCursorHelper()
     fs.writeFileSync(
       path.join(outDir, 'marks.json'),
       JSON.stringify({ captureStartedAt, spawnedAt, marks }, null, 2),
