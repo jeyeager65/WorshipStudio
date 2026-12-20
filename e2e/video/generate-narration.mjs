@@ -29,6 +29,39 @@ fs.mkdirSync(outDir, { recursive: true })
 const timingsPath = path.join(outDir, 'timings.json')
 const previous = fs.existsSync(timingsPath) ? JSON.parse(fs.readFileSync(timingsPath, 'utf-8')) : {}
 
+// The edge-tts service drops connections now and then ("closed the connection before sending
+// any audio"), more often when lines are requested back to back. A short pause between lines and
+// a few spaced retries ride that out; lines already done are kept (see above), so a run that
+// still fails resumes where it stopped.
+const PAUSE_BETWEEN_LINES_MS = 1500
+const RETRY_DELAYS_MS = [5000, 15000, 30000]
+
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+let synthesizedAny = false
+function synthesize(text, mediaPath, srtPath) {
+  if (synthesizedAny) sleep(PAUSE_BETWEEN_LINES_MS)
+  synthesizedAny = true
+  const args = ['-m', 'edge_tts', '--voice', VOICE, '--text', text, '--write-media', mediaPath, '--write-subtitles', srtPath]
+  for (let attempt = 0; ; attempt++) {
+    try {
+      execFileSync(PYTHON, args, { stdio: ['ignore', 'inherit', 'pipe'] })
+      return
+    } catch (error) {
+      fs.rmSync(mediaPath, { force: true })
+      fs.rmSync(srtPath, { force: true })
+      const reason = String(error.stderr ?? '').trim().split(/\r?\n/).at(-1) || error.message
+      if (attempt >= RETRY_DELAYS_MS.length) {
+        throw new Error(`edge-tts failed ${attempt + 1} times; last error: ${reason}`)
+      }
+      console.warn(`  edge-tts failed (${reason}) — retrying in ${RETRY_DELAYS_MS[attempt] / 1000}s`)
+      sleep(RETRY_DELAYS_MS[attempt])
+    }
+  }
+}
+
 const seen = new Set()
 const timings = {}
 
@@ -45,11 +78,7 @@ for (const { id, text } of script) {
   }
 
   console.log(`[${topic}] narrating "${id}"...`)
-  execFileSync(
-    PYTHON,
-    ['-m', 'edge_tts', '--voice', VOICE, '--text', text, '--write-media', mediaPath, '--write-subtitles', srtPath],
-    { stdio: 'inherit' },
-  )
+  synthesize(text, mediaPath, srtPath)
 
   const durationOutput = execFileSync('ffprobe', [
     '-v', 'error',

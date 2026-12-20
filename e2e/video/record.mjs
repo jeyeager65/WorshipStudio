@@ -59,12 +59,14 @@ for (const topic of topics) {
   } catch (error) {
     // Keep going: one broken topic shouldn't cost a re-record of the others.
     failures.push(topic)
-    console.error(`[${topic}] failed: ${error.message}`)
+    console.error(`[${topic}] failed: ${error.message.split('\n')[0]}`)
   }
 }
 
 console.log(`\nDone. Videos are in ${path.join(__dirname, 'out')}/<topic>/<topic>.mp4`)
 if (failures.length) {
-  console.error(`Failed: ${failures.join(', ')} — see e2e/screenshots/ for the screen at the moment each failed.`)
+  console.error(
+    `Failed: ${failures.join(', ')}. If a recording step failed, e2e/screenshots/ has the screen at that moment.`,
+  )
   process.exit(1)
 }
