@@ -12,14 +12,18 @@ import {
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
 // Same harness as wdio.conf.js (see that file and helpers/harness.js), but a different spec:
-// video/overview.record.js drives the app and records it instead of asserting anything.
-// notes/help-system-plan.md's video-pipeline proof of concept.
+// one tutorial's video/topics/<topic>/record.js, which drives the app and records it instead of
+// asserting anything. Run through video/record.mjs, which sets VIDEO_TOPIC and handles the
+// narration and mux phases either side — see notes/help-system-plan.md.
+
+const topic = process.env.VIDEO_TOPIC
+if (!topic) throw new Error('VIDEO_TOPIC is not set — run "node video/record.mjs <topic>" instead.')
 
 let viteDevServer
 
 export const config = {
   runner: 'local',
-  specs: ['./video/overview.record.js'],
+  specs: [`./video/topics/${topic}/record.js`],
   maxInstances: 1,
   maxInstancesPerCapability: 1,
 
@@ -42,10 +46,9 @@ export const config = {
   framework: 'mocha',
   mochaOpts: {
     ui: 'bdd',
-    // The recording drives several beats with real narration-length pauses between them —
-    // comfortably longer than the 60s the real test suite's mochaOpts.timeout uses — the
-    // overview video itself now runs to several minutes (18 narrated beats), plus seeding.
-    timeout: 420000,
+    // A recording holds for every narration line, so it runs minutes, not the test suite's
+    // 60s — generous enough for the longest tutorial plus seeding.
+    timeout: 900000,
   },
   reporters: ['spec'],
 

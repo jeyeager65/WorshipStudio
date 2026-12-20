@@ -1,0 +1,12 @@
+[
+  { "id": "01-intro", "text": "Your whole library — songs, services, people — is a folder of plain files. To use it on another computer, that computer just needs the same folder." },
+  { "id": "02-sync-first", "text": "So first, install OneDrive or Dropbox on the new computer, sign in with your church's account, and let it finish syncing the shared Worship Studio folder." },
+  { "id": "03-wizard", "text": "Then open Worship Studio. The setup wizard runs the first time; you can also start it any time from Settings." },
+  { "id": "04-join", "text": "Choose Join an existing library. Your church details, defaults and service types are already in the shared folder, so there's nothing to set up twice." },
+  { "id": "05-folder", "text": "Choose Folder, and point it at the synced folder. Worship Studio recognizes your church's library, and leaves everything in it exactly as it is." },
+  { "id": "06-device", "text": "Give this computer a name, like Sanctuary Booth or Office Laptop. If two computers ever change the same thing, the name tells you which one did." },
+  { "id": "07-displays", "text": "On the computer that runs the projector, say which screen is which. Identify flashes each screen's name if you're not sure." },
+  { "id": "08-finish", "text": "And that's it — the same songs and services, on both computers." },
+  { "id": "09-settings", "text": "To check or change it later, the library folder is under Settings, Library and Sync." },
+  { "id": "10-outro", "text": "Changes made on one computer show up on the other as soon as OneDrive or Dropbox syncs them. That's the whole setup." }
+]

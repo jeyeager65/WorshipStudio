@@ -17,7 +17,7 @@
   },
   {
     "id": "05-songs",
-    "text": "Every song your team uses lives in a searchable library — lyrics, chord charts, and CCLI details, all in one place you build once."
+    "text": "Every song your team uses lives in a searchable library — lyrics, arrangements, and CCLI details, all in one place you build once."
   },
   {
     "id": "06-slides",
@@ -53,7 +53,7 @@
   },
   {
     "id": "14-settings",
-    "text": "Settings covers your library location and sync — your whole library lives as plain files in a folder you can sync with Dropbox, no server required — plus display setup and every other preference, all in one place."
+    "text": "Settings covers where your library lives — plain files in a folder you sync with OneDrive or Dropbox, no server required — plus display setup and every other preference."
   },
   {
     "id": "15-open-service",
@@ -61,7 +61,7 @@
   },
   {
     "id": "16-live-preview",
-    "text": "Selecting any item previews exactly how it'll look live — full-screen lyrics and media, right here before you ever go on stage."
+    "text": "Selecting any item previews exactly how it'll look on screen — the same rendering the congregation sees, before you ever go live."
   },
   {
     "id": "17-assignments",
