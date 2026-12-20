@@ -8,7 +8,7 @@ import { seedSampleData } from '../../../helpers/seedSampleData.js'
 recordTopic('Overview', {
   setup: seedSampleData,
 
-  async run({ say }, { servicesNav }) {
+  async run({ say, sayDuring }, { servicesNav }) {
     await say('01-intro')
     await say('02-intro2')
 
@@ -40,12 +40,16 @@ recordTopic('Overview', {
     await slowHumanClick(await $('.service-card*=Sunday Worship'))
     await say('15-open-service')
 
-    // Selecting an item shows its preview inside the main window — no audience display needed.
-    const firstItem = await $('.service-item')
-    if (await firstItem.waitForExist({ timeout: 5000 }).catch(() => false)) {
-      await humanClick(firstItem)
-    }
-    await say('16-live-preview')
+    // Selecting an item only lists its slides; the preview fills in once a slide is clicked. A
+    // song shows it best — two verses, so the preview visibly changes. No audience display
+    // needed: while not presenting, this only moves the preview.
+    const preview = sayDuring('16-live-preview')
+    await humanClick(await $('.service-item*=Come Thou Fount'))
+    const slides = await $$('.slide-row')
+    await slowHumanClick(slides[0])
+    await browser.pause(2000)
+    if (slides.length > 1) await slowHumanClick(slides[1])
+    await preview.waitFor()
 
     await humanClick('a*=Assignments')
     await say('17-assignments')

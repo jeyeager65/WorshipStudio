@@ -55,7 +55,12 @@ recordTopic('Building a service', {
     await humanType(await fieldByLabel('Search songs'), 'Holy')
     await song.waitFor()
     await slowHumanClick(await $('.v-dialog .v-list-item*=Holy, Holy, Holy'))
-    await say('10-song-added')
+    // The new song is selected, but the preview only fills in once one of its slides is clicked.
+    const added = sayDuring('10-song-added')
+    await $('.slide-row').waitForExist({ timeout: 10000 })
+    await browser.pause(1500)
+    await slowHumanClick(await $('.slide-row'))
+    await added.waitFor()
 
     const second = sayDuring('11-second-song')
     await fillSlot('Song Placeholder')
