@@ -20,8 +20,9 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url))
 const e2eDir = path.resolve(__dirname, '..')
 const topicsDir = path.join(__dirname, 'topics')
 
-// Series order: what a new volunteer should watch first. Also the YouTube playlist order.
-const SERIES = ['overview', 'building-a-service', 'adding-songs', 'presenting-live', 'sync-new-computer']
+import { SERIES as SERIES_ENTRIES } from './lib/series.mjs'
+
+const SERIES = SERIES_ENTRIES.map((entry) => entry.topic)
 
 const args = process.argv.slice(2)
 const muxOnly = args.includes('--mux-only')

@@ -260,6 +260,14 @@ export async function startRecording(topic) {
       '-offset_y', '0',
       '-video_size', '1920x1080',
       '-i', 'desktop',
+      // Convert the desktop's RGB with the HD (BT.709) matrix and say so in the file. Left to
+      // defaults, ffmpeg converts with the SD matrix and tags nothing; players then guess HD,
+      // and the dark UI comes out washed-out and dull ("muted") compared to the real screen.
+      '-vf', 'scale=out_color_matrix=bt709:out_range=tv',
+      '-colorspace', 'bt709',
+      '-color_primaries', 'bt709',
+      '-color_trc', 'bt709',
+      '-color_range', 'tv',
       '-c:v', 'libx264',
       '-preset', 'fast',
       '-crf', '1',
