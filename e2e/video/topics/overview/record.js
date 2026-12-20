@@ -12,7 +12,7 @@ recordTopic('Overview', {
     await say('01-intro')
     await say('02-intro2')
 
-    await humanClick('.v-tab*=Plan Ahead')
+    await humanClick('.v-tab*=Plan')
     await say('03-plan-ahead')
 
     await humanClick('.v-tab*=Schedule')
@@ -36,7 +36,8 @@ recordTopic('Overview', {
     }
 
     await humanClick(servicesNav)
-    await slowHumanClick(await $('.service-card'))
+    // The first card can be a midweek service with nothing in it; Sunday Worship is filled in.
+    await slowHumanClick(await $('.service-card*=Sunday Worship'))
     await say('15-open-service')
 
     // Selecting an item shows its preview inside the main window — no audience display needed.

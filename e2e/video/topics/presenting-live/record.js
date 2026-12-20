@@ -27,6 +27,12 @@ function screenCount() {
   return Number.parseInt(output.trim(), 10) || 1
 }
 
+// The transport bar's buttons are labeled with where they go ("Verse 3", "Next item"), not
+// "Next", and Blank Screen's label flips to Restore Screen — so these go by the bar's own classes.
+const NEXT = '.transport-destination--next'
+const BLANK = '.screen-override-button[title$="(B)"]'
+const BACKGROUND_ONLY = '.screen-override-button[aria-label="Background Only"]'
+
 async function pressKey(key) {
   await browser.keys(key)
   await browser.pause(400)
@@ -35,14 +41,15 @@ async function pressKey(key) {
 recordTopic('Presenting live', {
   setup: seedSampleData,
 
-  async run({ say, sayDuring }, { serviceCard }) {
+  async run({ say, sayDuring }) {
     await say('01-intro')
 
-    await slowHumanClick(serviceCard)
+    // The first card can be a midweek service with nothing in it; Sunday Worship is filled in.
+    await slowHumanClick(await $('.service-card*=Sunday Worship'))
     await $('.service-item').waitForExist({ timeout: 15000 })
     await say('02-open')
 
-    await slowHumanClick('button*=Start Presenting')
+    await slowHumanClick('.present-button')
     await say('03-start')
 
     // A fresh sandbox has no audience display chosen, so the readiness check always shows,
@@ -75,27 +82,27 @@ recordTopic('Presenting live', {
     await say('06-live')
 
     const next = sayDuring('07-next')
-    await humanClick('button*=Next')
+    await humanClick(NEXT)
     await browser.pause(1500)
     await pressKey('ArrowRight')
     await browser.pause(1500)
     await pressKey('ArrowRight')
     await next.waitFor()
 
-    await hover('button*=Next')
+    await hover(NEXT)
     await say('08-labels')
 
     await hover('.preview-panel')
     await say('09-previews')
 
     const blank = sayDuring('10-blank')
-    await humanClick('button*=Blank Screen')
+    await humanClick(BLANK)
     await browser.pause(2500)
     await pressKey('b')
     await blank.waitFor()
 
     const background = sayDuring('11-background')
-    await humanClick('button*=Background Only')
+    await humanClick(BACKGROUND_ONLY)
     await browser.pause(2500)
     await pressKey('g')
     await background.waitFor()
@@ -104,10 +111,10 @@ recordTopic('Presenting live', {
     const items = await $$('.service-item')
     await humanClick(items[Math.min(items.length - 1, 6)])
     await browser.pause(2500)
-    await humanClick('button*=Next')
+    await humanClick(NEXT)
     await lookAhead.waitFor()
 
-    await slowHumanClick('button*=Stop Presenting')
+    await slowHumanClick('.present-button')
     await say('13-stop')
 
     await humanClick('a[href="#/settings"]')
