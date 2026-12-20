@@ -10,7 +10,7 @@ import { SERIES } from './lib/series.mjs'
 // Usage: node video/mux.mjs <topic>
 // Reads out/<topic>/{capture.mp4,marks.json,narration/*}, writes out/<topic>/<topic>.mp4 (with
 // soft captions) and out/<topic>/<topic>.srt (the same captions, for uploading separately).
-// The video opens on a title card (logo, title, "Tutorial N of M") that fades into the capture.
+// The video opens on a title card (logo and title) that fades into the capture.
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
@@ -64,18 +64,15 @@ function shiftSrtCues(srtContent, offsetMs) {
 const CARD_SECONDS = 4
 const LOGO_PATH = path.resolve(__dirname, '../../docs/public/logo-dark.png') // light-on-dark artwork
 const CARD_BACKGROUND = '0x05070B' // the logo artwork's own background, so its edges disappear
-const CARD_ACCENT = '0x3A78D0' // the blue of "STUDIO" in the logo
 
-const seriesIndex = SERIES.findIndex((entry) => entry.topic === topic)
-const cardTitle = SERIES[seriesIndex]?.title ?? topic
-const cardSubtitle = seriesIndex >= 0 ? `Tutorial ${seriesIndex + 1} of ${SERIES.length}` : 'Tutorial'
+// No "Tutorial N of M" line: it adds little, and goes stale whenever videos are added or reordered.
+const cardTitle = SERIES.find((entry) => entry.topic === topic)?.title ?? topic
 
 // drawtext wants a font *file*. Copied next to the text files in a scratch folder that ffmpeg
 // runs from, so the filter graph names everything relatively — a Windows path's "C:" would
 // otherwise need escaping inside the graph.
 const FONT_CANDIDATES = {
   title: ['C:/Windows/Fonts/seguisb.ttf', 'C:/Windows/Fonts/segoeuib.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'],
-  subtitle: ['C:/Windows/Fonts/segoeui.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'],
 }
 const tmpDir = path.join(outDir, 'tmp')
 fs.rmSync(tmpDir, { recursive: true, force: true })
@@ -86,7 +83,6 @@ for (const [role, candidates] of Object.entries(FONT_CANDIDATES)) {
   fs.copyFileSync(found, path.join(tmpDir, `${role}.ttf`))
 }
 fs.writeFileSync(path.join(tmpDir, 'title.txt'), cardTitle)
-fs.writeFileSync(path.join(tmpDir, 'subtitle.txt'), cardSubtitle)
 
 // --- Timeline: silence up to each mark, then that line's clip --------------------------------
 // Lines are placed where the recording says they started, plus the title card. If one would
@@ -133,9 +129,8 @@ const fadeOutAt = (CARD_SECONDS - 0.6).toFixed(2)
 const filterParts = [
   `color=c=${CARD_BACKGROUND}:s=1920x1080:r=30:d=${CARD_SECONDS}[bg]`,
   `[1:v]scale=1000:-1[logo]`,
-  `[bg][logo]overlay=(W-w)/2:250:format=auto,` +
-    `drawtext=fontfile=title.ttf:textfile=title.txt:fontcolor=white:fontsize=76:x=(w-tw)/2:y=660,` +
-    `drawtext=fontfile=subtitle.ttf:textfile=subtitle.txt:fontcolor=${CARD_ACCENT}:fontsize=38:x=(w-tw)/2:y=770,` +
+  `[bg][logo]overlay=(W-w)/2:290:format=auto,` +
+    `drawtext=fontfile=title.ttf:textfile=title.txt:fontcolor=white:fontsize=76:x=(w-tw)/2:y=710,` +
     `fade=t=in:st=0:d=0.5,fade=t=out:st=${fadeOutAt}:d=0.6,` +
     `scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1[card]`,
   `[0:v]scale=in_color_matrix=${captureMatrix}:out_color_matrix=bt709:in_range=tv:out_range=tv,` +
