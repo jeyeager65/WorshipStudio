@@ -129,21 +129,18 @@ jobs:
           # will meet on the way. The certificate explanation itself lives in the Installation
           # guide rather than being restated on every release.
           #
+          # Each paragraph is one long line on purpose: a release body renders every line break as a
+          # visible break, so wrapping these to the file's width broke them mid-sentence on the
+          # page (fixed by hand in 0.9.0's and 0.9.1's drafts).
+          #
           # Delete the warning block at 1.0.
           releaseBody: |
             > [!WARNING]
-            > **Pre-1.0 — not production ready.** Worship Studio is under active development.
-            > Features may be incomplete or change between releases, and file formats aren't
-            > frozen yet. Keep a backup of your library, and don't depend on this for a service
-            > you have no fallback for.
+            > **Pre-1.0 — not production ready.** Worship Studio is under active development. Features may be incomplete or change between releases, and file formats aren't frozen yet. Keep a backup of your library, and don't depend on this for a service you have no fallback for.
 
             **[What's new in this release](https://jeyeager65.github.io/WorshipStudio/whats-new.html)**
 
-            Windows will warn about an unrecognised publisher, and Microsoft Defender SmartScreen
-            will prompt on every release — both expected for a free project signed with its own
-            certificate. The
-            [Installation guide](https://jeyeager65.github.io/WorshipStudio/installation.html#windows-desktop-app)
-            has the one-time step that clears the publisher warning for good.
+            Windows will warn about an unrecognised publisher, and Microsoft Defender SmartScreen will prompt on every release — both expected for a free project signed with its own certificate. The [Installation guide](https://jeyeager65.github.io/WorshipStudio/installation.html#windows-desktop-app) has the one-time step that clears the publisher warning for good.
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.platform == 'windows-latest' && '--config windows-signing.json' || '' }}
