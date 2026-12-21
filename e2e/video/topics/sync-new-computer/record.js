@@ -15,7 +15,7 @@ async function nameTheChurch() {
   await field.click()
   await browser.keys(['Control', 'a', 'Control'])
   await browser.keys('Backspace')
-  await field.addValue('Grace Community Church')
+  await field.addValue('Sample Church')
   const save = await $('button*=Save')
   await save.waitForClickable({ timeout: 10000 })
   await save.click()
