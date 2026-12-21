@@ -1,11 +1,35 @@
 import { recordTopic, humanClick, slowHumanClick, humanType, hover, fieldByLabel } from '../../lib/recorder.js'
 import { seedSampleData } from '../../../helpers/seedSampleData.js'
 
+// Join only treats the configured folder as a real library once it knows its church's name, and
+// the sample data leaves that blank — so name the church before recording, the way the first
+// computer's setup would have.
+async function nameTheChurch() {
+  await $('a[href="#/settings"]').click()
+  const branding = await $('.v-list-item*=Branding')
+  await branding.waitForClickable({ timeout: 10000 })
+  await branding.click()
+  const label = await $('label*=Church or ministry name')
+  await label.waitForExist({ timeout: 10000 })
+  const field = await $(`input[aria-labelledby="${await label.getAttribute('id')}"]`)
+  await field.click()
+  await browser.keys(['Control', 'a', 'Control'])
+  await browser.keys('Backspace')
+  await field.addValue('Grace Community Church')
+  const save = await $('button*=Save')
+  await save.waitForClickable({ timeout: 10000 })
+  await save.click()
+  const servicesNav = await $('a[href="#/"]')
+  await servicesNav.waitForClickable({ timeout: 10000 })
+  await servicesNav.click()
+  await $('.service-card').waitForExist({ timeout: 10000 })
+}
+
 // Setting up a second desktop against an existing synced library: the setup wizard's "Join an
 // existing library" path, then where the folder lives in Settings.
 //
 // The sandbox's library folder is already set (resetAppDataDir), and seeding fills it, so the
-// wizard finds a real library there. Choose Folder itself is only pointed at, never pressed: it
+// wizard finds a real library there. Change Folder itself is only pointed at, never pressed: it
 // opens a native OS dialog WebDriver can't drive (see setup-wizard.spec.js). Which steps the
 // join path shows after the library step can change, so each is narrated only if it appears.
 
@@ -21,7 +45,10 @@ async function stepShowing(heading) {
 }
 
 recordTopic('Setting up another computer', {
-  setup: seedSampleData,
+  async setup() {
+    await seedSampleData()
+    await nameTheChurch()
+  },
 
   async run({ say, sayDuring }) {
     await say('01-intro')
