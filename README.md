@@ -152,7 +152,7 @@ src/                    Vue app — shared between the Tauri build and the stati
 src-remote/              The Remote Control mirror's own small Vue bundle, served by the Rust
                          HTTP server to a paired phone — built separately (build:remote)
 e2e/                     WebdriverIO suite driving the real desktop binary, plus the scripts that
-                         capture the help site's screenshots and the overview video
+                         capture the help site's screenshots and record its tutorial videos
 src-tauri/               Rust backend
   src/commands/          Thin Tauri command wrappers (#[tauri::command])
   src/domain/            Pure logic the commands call into, unit-tested independent of Tauri

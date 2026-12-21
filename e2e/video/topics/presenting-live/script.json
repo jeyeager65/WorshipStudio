@@ -1,0 +1,70 @@
+[
+  {
+    "id": "01-intro",
+    "text": "Sunday morning. Here's how to run the service from the same screen you planned it on."
+  },
+  {
+    "id": "02-open",
+    "text": "Open this week's service. The order of worship you built is the running order — there's nothing to export, and no second program."
+  },
+  {
+    "id": "03-start",
+    "text": "Choose Start Presenting."
+  },
+  {
+    "id": "04-readiness",
+    "text": "Before anything goes on screen, a readiness check lists whatever could go wrong mid-service — an empty slot, a missing video, a role nobody's filling — with a way to fix each one."
+  },
+  {
+    "id": "05-display",
+    "text": "The first time on a new computer, it asks which screen is the projector. Pick it once, and it's remembered."
+  },
+  {
+    "id": "06-live",
+    "text": "You're live. The red line along the bottom bar says so, and the order of worship marks what's on screen now."
+  },
+  {
+    "id": "07-next",
+    "text": "Next — or the right arrow key — moves forward one slide. It steps through every slide of the whole service in order, from one song into the next reading, without you having to open anything."
+  },
+  {
+    "id": "08-labels",
+    "text": "Each button says where it goes, so you always know what the next press will put up."
+  },
+  {
+    "id": "09-previews",
+    "text": "On the right, the previous, current and next slides are drawn exactly as the room sees them."
+  },
+  {
+    "id": "10-blank",
+    "text": "Blank Screen, or the B key, clears everything — for a prayer, or a moment that needs everyone's attention elsewhere. Press it again, and you're right back where you were."
+  },
+  {
+    "id": "11-background",
+    "text": "Background Only, the G key, keeps the background but hides the words."
+  },
+  {
+    "id": "12-look-ahead",
+    "text": "You can click any other item to check it or fix a typo while you're live. That never changes what's on screen — the next press of Next brings you back."
+  },
+  {
+    "id": "13-stop",
+    "text": "When the service is over, Stop Presenting."
+  },
+  {
+    "id": "14-remote-intro",
+    "text": "A phone or tablet can drive it too. Under Settings, Remote Control, choose Pair a Device."
+  },
+  {
+    "id": "15-remote-pair",
+    "text": "Say whose device it is and what it's allowed to do — View Only to follow along, or Full Control to change slides from the platform."
+  },
+  {
+    "id": "16-remote-qr",
+    "text": "Scan the code with the phone's camera, and it's paired. No app to install."
+  },
+  {
+    "id": "17-outro",
+    "text": "That's everything you need for Sunday morning. Next, see how to set up Worship Studio on another computer."
+  }
+]

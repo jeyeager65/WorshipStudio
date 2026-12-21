@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "help",
-  "description": "The in-app help window (a plain static VitePress site, not part of the Tauri-aware app UI) only ever needs to hand off an external link (e.g. GitHub) to the system browser — everything else default.json grants (window management, dialogs, the updater, ...) is unrelated to it and deliberately left out.",
+  "description": "The in-app help window (a plain static VitePress site, not part of the Tauri-aware app UI) only ever needs to hand off an external link (GitHub, the web demo, the YouTube tutorials) to the system browser — docs/.vitepress/theme/index.ts does the handing off — everything else default.json grants (window management, dialogs, the updater, ...) is unrelated to it and deliberately left out.",
   "windows": ["help"],
   "permissions": [
     {
@@ -12,6 +12,15 @@
         },
         {
           "url": "https://jeyeager65.github.io/**"
+        },
+        {
+          "url": "https://www.youtube.com/**"
+        },
+        {
+          "url": "https://youtube.com/**"
+        },
+        {
+          "url": "https://youtu.be/**"
         }
       ]
     }

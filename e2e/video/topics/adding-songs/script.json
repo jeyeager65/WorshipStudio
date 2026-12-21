@@ -1,0 +1,13 @@
+[
+  { "id": "01-intro", "text": "Every song your church sings lives in the Song Library. Here's how to add a new one." },
+  { "id": "02-library", "text": "Open Songs from the sidebar. You can search by title, author, or tag, and filter by collection on the left." },
+  { "id": "03-new", "text": "Choose New Song." },
+  { "id": "04-details", "text": "Give it a title and an author. The CCLI number goes here too, so your song-usage report is ready when it's time to file it." },
+  { "id": "05-lyrics-intro", "text": "Lyrics are built from parts — a verse, a chorus, a bridge. Add Block creates one." },
+  { "id": "06-verse-1", "text": "Name the part, then type or paste its words. Each line you see here is a line on screen." },
+  { "id": "07-verse-2", "text": "Add as many parts as the song has." },
+  { "id": "08-arrangement", "text": "The arrangement on the right sets the order they're sung in. Click a part to add it, and drag to reorder. A chorus you sing three times only needs typing once." },
+  { "id": "09-save", "text": "Save, and the song is in your library for every service from now on." },
+  { "id": "10-in-library", "text": "It shows up in the library straight away, and Worship Studio keeps track of when it was last used." },
+  { "id": "11-outro", "text": "To use it in a service, fill a song slot just like any other. Next, see how to run a service live." }
+]

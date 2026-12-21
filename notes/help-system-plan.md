@@ -13,9 +13,8 @@ still happens in the frontend (like every other secondary window in this app) wh
 public GitHub Pages landing page (dark-mode logo, link to the web demo nested at `/app/`) — see
 `notes/release-process.md`'s "GitHub Pages site structure". Every topic page now has real content
 and real screenshots (captured via the `e2e/docs-screenshots/capture.js` pipeline), including a
-Sync page added after this doc's original topic list below. A proof-of-concept overview video
-pipeline also exists in `e2e/video/` (one video, `overview.mp4`). Still not done: the full
-multi-topic tutorial video series — see "Open items".
+Sync page added after this doc's original topic list below. The tutorial video series is
+scripted in `e2e/video/` — five topics for new volunteers, see "Tutorial series" below.
 
 ## Goal
 
@@ -264,7 +263,7 @@ On YouTube specifically:
   description) as a fallback only for the rare topic that genuinely needs to run long — not
   the default structure.
 
-### Proof of concept: automated overview video (in progress)
+### Proof of concept: automated overview video (superseded — see "Tutorial series")
 
 A first, small-scale build of this pipeline lives in `e2e/video/` — a single ~5-beat "very
 high level overview" video, not a full tutorial. It reuses `e2e/wdio.conf.js`'s isolated
@@ -280,14 +279,49 @@ narration + captions onto the captured video. This validates every piece of the 
 above at small scale before deciding whether the full multi-topic tutorial series is worth
 building the same way.
 
+### Tutorial series (December 2026)
+
+The proof of concept was extended into a series, scoped to what a church's volunteers need for
+a January rollout rather than one video per help page:
+
+| Topic (`e2e/video/topics/`) | Covers |
+| --- | --- |
+| `overview` | A tour of every area — the proof of concept's video, narration refreshed |
+| `building-a-service` | Create Service from a template, fill scripture and song slots, save, Assignments, Bulletin |
+| `adding-songs` | New Song, details, lyric blocks, default arrangement |
+| `presenting-live` | Readiness check, choosing the audience display, transport bar, Blank/Background Only, looking ahead while live, pairing a phone remote |
+| `sync-new-computer` | Setup wizard's "Join an existing library" path, and where the folder lives in Settings |
+
+Each topic is a `script.json` (one narration line per step) and a `record.js` that drives the
+app with `say(id)` / `sayDuring(id)` between actions. `node video/record.mjs <topic|all>` (or
+`npm run record:videos -- <topic>`) runs narrate → record → mux per topic, each in its own
+freshly reset sandbox; output lands in `e2e/video/out/videos/NN-<topic>.mp4` (numbered by series order) plus a `.srt`
+for uploading captions separately.
+
+**What changed from the proof of concept, and why.** The POC's mux rebuilt the timeline by
+adding fixed click durations ahead of each line (`PRE_ACTION_SECONDS` in the old `timing.mjs`),
+which only holds while every step is exactly one click. Tutorials type, open dialogs and wait on
+loads, so `lib/recorder.js` now records the real moment each line starts, measured against the
+capture's own first frame (read from ffmpeg's first progress line), into `marks.json`, and
+`mux.mjs` places each clip there. `sayDuring` lets a line play *while* the action it describes
+happens (typing a title), instead of always before it.
+
+**Single-monitor machines.** Start Presenting fills the only screen, covering the recorded
+region. `presenting-live` moves the audience window just right of the 1920x1080 capture
+(`parkPresentationWindow`) when only one screen is connected, so it needs a screen wider than
+1920 physical pixels there; with a second monitor the presentation goes to it, as at church.
+
+**Native dialogs** (Choose Folder, Choose Files) can't be driven by WebDriver, so videos point
+at those buttons with `hover()` and say what they do rather than pressing them.
+
 ### Open items for the video pipeline
 
 - `edge-tts` is a Python dependency (`pip install edge-tts`), invoked from the Node
   orchestration script as a plain CLI subprocess — kept as the project's only Python
   dependency, not a broader Python tool chain. Revisit only if `edge-tts` itself becomes a
   problem.
-- Decide the actual list of tutorial topics/sections for the full series (probably mirrors
-  the help-docs topic list) once the POC above is reviewed and judged worth extending.
+- Topic list: decided for 1.0 as the five volunteer essentials above. More topics (one per
+  help page) can follow the same pattern if those prove useful.
 - Decide the buffer length between narration end and next action for the full series (the
   POC uses a fixed ~800ms as a starting point, not yet validated by ear).
 - Revisit ElevenLabs (or a cloned voice) later if `edge-tts` ever feels limiting — nothing
