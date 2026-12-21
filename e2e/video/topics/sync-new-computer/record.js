@@ -71,7 +71,7 @@ recordTopic('Setting up another computer', {
     // Walk the remaining steps until the finish page, narrating the ones the video covers.
     for (let step = 0; step < 6; step++) {
       await continueWizard()
-      if (await stepShowing('is ready')) break
+      if (await stepShowing('is connected')) break
       if (await stepShowing('Name this device')) {
         const device = sayDuring('06-device')
         await humanType(await fieldByLabel('Device name'), 'Sanctuary Booth', { replace: true })
@@ -82,7 +82,7 @@ recordTopic('Setting up another computer', {
       }
     }
 
-    await $('h1*=is ready').waitForExist({ timeout: 10000 })
+    await $('h1*=is connected').waitForExist({ timeout: 10000 })
     await say('08-finish')
 
     await slowHumanClick('button*=Open Services')
