@@ -37,7 +37,7 @@ recordTopic('Adding songs', {
     await say('03-new')
 
     const details = sayDuring('04-details')
-    await humanType(await fieldByLabel('Song Title'), 'Joyful, Joyful, We Adore Thee')
+    await humanType(await fieldByLabel('Song Title'), 'Joyful, Joyful, We Adore Thee', { replace: true })
     await humanType(await fieldByLabel('Author'), 'Henry van Dyke')
     await hover(await fieldByLabel('CCLI Number'))
     await details.waitFor()
