@@ -295,8 +295,8 @@ a January rollout rather than one video per help page:
 Each topic is a `script.json` (one narration line per step) and a `record.js` that drives the
 app with `say(id)` / `sayDuring(id)` between actions. `node video/record.mjs <topic|all>` (or
 `npm run record:videos -- <topic>`) runs narrate → record → mux per topic, each in its own
-freshly reset sandbox; output lands in `e2e/video/out/<topic>/<topic>.mp4` plus a `.srt` for
-uploading captions separately.
+freshly reset sandbox; output lands in `e2e/video/out/videos/NN-<topic>.mp4` (numbered by series order) plus a `.srt`
+for uploading captions separately.
 
 **What changed from the proof of concept, and why.** The POC's mux rebuilt the timeline by
 adding fixed click durations ahead of each line (`PRE_ACTION_SECONDS` in the old `timing.mjs`),

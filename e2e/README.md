@@ -48,7 +48,8 @@ npm run record:videos -- overview --mux-only   # re-mux an existing capture, no 
 
 Needs `ffmpeg`/`ffprobe` on PATH and `pip install edge-tts`. Each topic narrates, drives the app
 in a fresh sandbox while recording the top-left 1920x1080 of the screen, then muxes; the result
-is `video/out/<topic>/<topic>.mp4` plus `<topic>.srt`. Hands off the mouse and keyboard while it
+is `video/out/videos/NN-<topic>.mp4` plus a matching `.srt`, numbered in viewing order
+(`video/lib/series.mjs`). The topic folders under `video/out/` hold working files only. Hands off the mouse and keyboard while it
 runs — the recording is of the real desktop. Watch each video before publishing it. See
 `notes/help-system-plan.md`'s "Tutorial series" for how the pieces fit.
 

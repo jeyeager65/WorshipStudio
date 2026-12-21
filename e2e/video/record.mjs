@@ -64,7 +64,7 @@ for (const topic of topics) {
   }
 }
 
-console.log(`\nDone. Videos are in ${path.join(__dirname, 'out')}/<topic>/<topic>.mp4`)
+console.log(`\nDone. Finished videos are in ${path.join(__dirname, 'out', 'videos')}`)
 if (failures.length) {
   console.error(
     `Failed: ${failures.join(', ')}. If a recording step failed, e2e/screenshots/ has the screen at that moment.`,

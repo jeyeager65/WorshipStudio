@@ -8,8 +8,10 @@ import { SERIES } from './lib/series.mjs'
 // onto the continuous capture at the moment the recording says that line started.
 //
 // Usage: node video/mux.mjs <topic>
-// Reads out/<topic>/{capture.mp4,marks.json,narration/*}, writes out/<topic>/<topic>.mp4 (with
-// soft captions) and out/<topic>/<topic>.srt (the same captions, for uploading separately).
+// Reads out/<topic>/{capture.mp4,marks.json,narration/*}, writes out/videos/NN-<topic>.mp4 (with
+// soft captions) and out/videos/NN-<topic>.srt (the same captions, for uploading separately).
+// NN is the topic's place in lib/series.mjs, so the finished files sort in viewing order; the
+// working files stay behind in out/<topic>/.
 // The video opens on a title card (logo and title) that fades into the capture.
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
@@ -21,6 +23,10 @@ if (!topic) {
 }
 
 const outDir = path.join(__dirname, 'out', topic)
+const videosDir = path.join(__dirname, 'out', 'videos')
+fs.mkdirSync(videosDir, { recursive: true })
+const seriesIndex = SERIES.findIndex((entry) => entry.topic === topic)
+const finalName = seriesIndex >= 0 ? `${String(seriesIndex + 1).padStart(2, '0')}-${topic}` : topic
 const narrationDir = path.join(outDir, 'narration')
 const capturePath = path.join(outDir, 'capture.mp4')
 for (const required of [capturePath, path.join(outDir, 'marks.json'), path.join(narrationDir, 'timings.json')]) {
@@ -108,7 +114,7 @@ for (const { id, startMs } of marks) {
   cursorMs = placedAt + beat.durationSeconds * 1000
 }
 
-const finalSrtPath = path.join(outDir, `${topic}.srt`)
+const finalSrtPath = path.join(videosDir, `${finalName}.srt`)
 fs.writeFileSync(
   finalSrtPath,
   cues.map((cue, i) => `${i + 1}\n${formatSrtTime(cue.startMs)} --> ${formatSrtTime(cue.endMs)}\n${cue.text}\n`).join('\n'),
@@ -152,10 +158,10 @@ const concatLabels = segments.map((segment, i) => {
 // (-shortest can't be used: the caption track ends with its last cue).
 filterParts.push(`${concatLabels.join('')}concat=n=${segments.length}:v=0:a=1,apad[aout]`)
 
-const finalVideoPath = path.join(outDir, `${topic}.mp4`)
+const finalVideoPath = path.join(videosDir, `${finalName}.mp4`)
 // Written under a working name and renamed into place, so a video left open in a player (which
 // locks the file on Windows) costs a rename, not the whole encode — see the end of the file.
-const workingPath = path.join(outDir, `${topic}.encoding.mp4`)
+const workingPath = path.join(videosDir, `${finalName}.encoding.mp4`)
 execFileSync(
   'ffmpeg',
   [
@@ -196,8 +202,8 @@ try {
 } catch (error) {
   if (!['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')
-  writtenPath = path.join(outDir, `${topic}-${stamp}.mp4`)
+  writtenPath = path.join(videosDir, `${finalName}-${stamp}.mp4`)
   fs.renameSync(workingPath, writtenPath)
-  console.warn(`[${topic}] ${topic}.mp4 is open elsewhere (a video player?), so this one was saved alongside it.`)
+  console.warn(`[${topic}] ${finalName}.mp4 is open elsewhere (a video player?), so this one was saved alongside it.`)
 }
 console.log(`[${topic}] wrote ${writtenPath} and ${finalSrtPath}`)
