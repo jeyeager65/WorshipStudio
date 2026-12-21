@@ -8,8 +8,8 @@ layout: home
 # but from inside the desktop app's bundled help:// site there is no /app/ to resolve against —
 # confirmed live, it 404'd there. An absolute https:// URL works correctly from both places
 # instead: same page on Pages, and a real (network-dependent) jump out to the live site from
-# the in-app help window. `target: _self` keeps VitePress's client-side router from trying to
-# intercept the click at all (see router.js's click handler: any <a> with a `target` attribute,
+# the in-app help window, which theme/index.ts hands to the system browser. `target: _self`
+# keeps VitePress's client-side router from trying to intercept the click at all (see router.js's click handler: any <a> with a `target` attribute,
 # any value, is left alone) — belt-and-suspenders, since the router already skips interception
 # for a different-origin href on its own.
 #

@@ -4,9 +4,9 @@
   change to this file alone. The playlist is unlisted until 1.0; switching it to public keeps
   the same link.
 
-  A plain <a target="_self"> rather than a Markdown link: VitePress opens external Markdown links
-  in a new tab, which the desktop app's bundled help window has nowhere to put. Same reasoning as
-  the "Try the Web Demo" action in index.md.
+  Inside the desktop app, the theme (.vitepress/theme/index.ts) sends this link to the system
+  browser, so the help window isn't left on YouTube; on the public help site it opens in a new
+  tab.
 
   Video order and titles follow e2e/video/lib/series.mjs, which the recordings are made from.
 -->
@@ -14,10 +14,11 @@
 # Video Tutorials
 
 Short, narrated walkthroughs of the things a volunteer does most, each a couple of minutes long.
-They play on YouTube, so you'll need an internet connection to watch them.
+They play on YouTube, so you'll need an internet connection to watch them. From the app's help
+window, the link opens in your web browser.
 
 <p>
-  <a class="tutorials-playlist-link" href="https://www.youtube.com/playlist?list=PLUp7pySNgIHs" target="_self">
+  <a class="tutorials-playlist-link" href="https://www.youtube.com/playlist?list=PLUp7pySNgIHs" target="_blank" rel="noopener">
     Watch the Worship Studio Tutorials playlist →
   </a>
 </p>
