@@ -35,6 +35,9 @@ hero:
       text: Installation
       link: /installation
     - theme: alt
+      text: Video Tutorials
+      link: /tutorials
+    - theme: alt
       text: Try the Web Demo
       link: https://jeyeager65.github.io/WorshipStudio/app/?demo=1
       target: _self
