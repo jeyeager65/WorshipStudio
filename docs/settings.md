@@ -92,6 +92,10 @@ device that syncs. Add it once and your tablet has it too.
 Whichever translation you set as the default is pre-filled on new scripture items; any item can
 override it.
 
+**Page numbers** chooses whether a passage's [page number](/scripture#page-numbers) shows on Full
+Text slides, Reference Only slides, both or neither. Both are off to begin with, and the choice is
+shared with every device that syncs. The bulletin always prints the number.
+
 ## Local data folder
 
 *Desktop only.* Where this computer keeps what belongs to **it** rather than to the church:

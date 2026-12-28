@@ -133,6 +133,14 @@ const footerDisplayText = computed(() =>
     : displayedContent.value?.subLabel,
 )
 
+// The page number shares the header with the reference it belongs to, rather than the footer, where
+// "ESV · Page 611" would read as a page in some particular ESV.
+const headerDisplayText = computed(() =>
+  [displayedContent.value?.itemLabel, displayedContent.value?.pageLabel]
+    .filter(Boolean)
+    .join(' · '),
+)
+
 // Background Only is a presentation override, not a mutation of the saved scene. Advanced
 // slides keep their configured color/image background while temporarily omitting every scene
 // element; the other foreground-only slide types naturally fall back to the black canvas.
@@ -428,7 +436,7 @@ watch(
       displayedContent.value?.text,
       displayedContent.value?.fontRange,
       displayedContent.value?.lineWrap,
-      displayedContent.value?.itemLabel,
+      headerDisplayText.value,
       footerDisplayText.value,
     ] as const,
   () => nextTick(fitAutoSizedText),
@@ -504,7 +512,13 @@ function labelFontSize(configuredPx: number | undefined): string {
 // total doesn't fit. At a normal presentation size this natural total is well within budget, so
 // scale lands at 1 and nothing changes from the literal configured px.
 const wayfindingAvailableHeightPx = ref(0)
-const WAYFINDING_LINE_HEIGHT_RATIO = 1.2
+const wayfindingAvailableWidthPx = ref(0)
+// From the middle of the slide down to where the progress bar's own space starts.
+const wayfindingSpaceBelowCenterPx = ref(0)
+// Rough width of a bold character relative to its font size, for keeping a long reference to one line.
+const WAYFINDING_REFERENCE_CHAR_RATIO = 0.6
+// Bound into .wayfinding-content's line-height, so the height worked out here is the real one.
+const WAYFINDING_LINE_HEIGHT_RATIO = 1.5
 const WAYFINDING_GAP_PX = 10
 const WAYFINDING_REFERENCE_MARGIN_PX = 18
 
@@ -512,6 +526,7 @@ function measureWayfindingAvailableHeight() {
   const root = rootRef.value
   if (!root) {
     wayfindingAvailableHeightPx.value = 0
+    wayfindingAvailableWidthPx.value = 0
     return
   }
   // Same offsetHeight/getComputedStyle reasoning as fitAutoSizedText's topBoundPx/bottomBoundPx
@@ -523,11 +538,21 @@ function measureWayfindingAvailableHeight() {
       wayfindingProgressRef.value.offsetHeight +
       breathingPx
     : breathingPx
+  // Matches .wayfinding-reference's max-width.
+  wayfindingAvailableWidthPx.value = root.clientWidth * 0.9
   wayfindingAvailableHeightPx.value = Math.max(
     0,
     root.clientHeight - breathingPx - bottomReservedPx,
   )
+  wayfindingSpaceBelowCenterPx.value = root.clientHeight / 2 - bottomReservedPx
 }
+// The progress bar only exists on these slides, so it has to be measured once one is showing: at
+// mount, or at the last resize, there may have been nothing there to reserve space for.
+watch(
+  () => displayedContent.value?.wayfindingBooks,
+  () => nextTick(measureWayfindingAvailableHeight),
+  { flush: 'post' },
+)
 
 function wayfindingNaturalBookSize(distance: number): number {
   const maxPx = displayedContent.value?.wayfindingMaxFontSizePx ?? 150
@@ -540,21 +565,43 @@ function wayfindingNaturalBookSize(distance: number): number {
   return maxPx + (minPx - maxPx) * t
 }
 
-const wayfindingScale = computed(() => {
-  const books = displayedContent.value?.wayfindingBooks
-  if (!books || wayfindingAvailableHeightPx.value === 0) return 1
+const wayfindingNaturalHeightPx = computed(() => {
+  // The current book (distance 0) is in the list but not drawn: the reference stands in for it.
+  const books = (displayedContent.value?.wayfindingBooks ?? []).filter((b) => b.distance !== 0)
   const maxPx = displayedContent.value?.wayfindingMaxFontSizePx ?? 150
   const rowSizes = [...books.map((b) => wayfindingNaturalBookSize(b.distance)), maxPx]
-  const naturalTotalPx =
+  return (
     rowSizes.reduce((sum, px) => sum + px * WAYFINDING_LINE_HEIGHT_RATIO, 0) +
     (rowSizes.length - 1) * WAYFINDING_GAP_PX +
     2 * WAYFINDING_REFERENCE_MARGIN_PX
-  return Math.min(1, wayfindingAvailableHeightPx.value / naturalTotalPx)
+  )
+})
+
+const wayfindingScale = computed(() => {
+  if (!displayedContent.value?.wayfindingBooks || wayfindingAvailableHeightPx.value === 0) return 1
+  return Math.min(1, wayfindingAvailableHeightPx.value / wayfindingNaturalHeightPx.value)
+})
+
+// The stack is centered on the whole slide, so one that fits above the progress bar can still
+// reach down into it. Raised by just enough to clear it, and not at all when it already does.
+const wayfindingRaisePx = computed(() => {
+  const heightPx = wayfindingNaturalHeightPx.value * wayfindingScale.value
+  return Math.max(0, heightPx / 2 - wayfindingSpaceBelowCenterPx.value)
 })
 
 function wayfindingFontSize(configuredPx: number): string {
   return `${Math.max(10, configuredPx * wayfindingScale.value)}px`
 }
+
+// A reference that skips verses can be long ("Genesis 1:1, 26-27; 2:15-17; 3:6-10"). The height
+// budget above counts it as one row, so it shrinks to fit the width rather than wrapping.
+const wayfindingReferenceFontSize = computed(() => {
+  const maxPx = displayedContent.value?.wayfindingMaxFontSizePx ?? 150
+  const characters = displayedContent.value?.itemLabel.length ?? 0
+  if (characters === 0 || wayfindingAvailableWidthPx.value === 0) return wayfindingFontSize(maxPx)
+  const widthPx = wayfindingAvailableWidthPx.value / (characters * WAYFINDING_REFERENCE_CHAR_RATIO)
+  return `${Math.max(10, Math.min(maxPx * wayfindingScale.value, widthPx))}px`
+})
 
 function wayfindingSpacingSize(configuredPx: number): string {
   return `${Math.max(2, configuredPx * wayfindingScale.value)}px`
@@ -709,7 +756,10 @@ defineExpose({ controlVideo, syncVideo })
       <div
         v-else-if="displayedContent?.wayfindingBooks && !displayedContent.backgroundOnly"
         class="wayfinding-content"
-        :style="{ gap: wayfindingSpacingSize(10) }"
+        :style="{
+          gap: wayfindingSpacingSize(WAYFINDING_GAP_PX),
+          transform: `translateY(-${wayfindingRaisePx}px)`,
+        }"
       >
         <div
           v-for="book in displayedContent.wayfindingBooks.filter((b) => b.distance < 0)"
@@ -722,7 +772,7 @@ defineExpose({ controlVideo, syncVideo })
         <div
           class="wayfinding-reference"
           :style="{
-            fontSize: wayfindingFontSize(displayedContent.wayfindingMaxFontSizePx ?? 150),
+            fontSize: wayfindingReferenceFontSize,
             margin: `${wayfindingSpacingSize(18)} 0`,
           }"
         >
@@ -742,9 +792,15 @@ defineExpose({ controlVideo, syncVideo })
         ref="wayfindingProgressRef"
         class="wayfinding-progress-container"
       >
-        <div class="wayfinding-progress-labels">
+        <div
+          class="wayfinding-progress-labels"
+          :class="{ 'wayfinding-progress-labels--with-page': displayedContent?.pageLabel }"
+        >
           <span class="wayfinding-progress-label" style="color: #d4af37">Old Testament</span>
           <span class="wayfinding-progress-label" style="color: #4fa8d8">New Testament</span>
+          <span v-if="displayedContent?.pageLabel" class="wayfinding-page">{{
+            displayedContent.pageLabel
+          }}</span>
         </div>
         <!-- A sibling of both the labels and the bar-wrapper (not nested in either) so its
              height can span from near the label text down through the bar — its left position
@@ -892,15 +948,15 @@ defineExpose({ controlVideo, syncVideo })
     <div ref="headerRef" class="slide-label-slot slide-header-slot">
       <Transition :name="transition ? 'content-crossfade' : ''" mode="out-in">
         <div
-          v-if="isTextSlide && displayedContent?.itemLabel"
-          :key="displayedContent.itemLabel"
+          v-if="isTextSlide && headerDisplayText"
+          :key="headerDisplayText"
           class="slide-header"
           :style="{
             ...labelThemeStyle,
             fontSize: labelFontSize(displayedContent?.headerFontSizePx),
           }"
         >
-          {{ displayedContent.itemLabel }}
+          {{ headerDisplayText }}
         </div>
       </Transition>
     </div>
@@ -1134,6 +1190,7 @@ defineExpose({ controlVideo, syncVideo })
   flex-direction: column;
   align-items: center;
   /* gap set inline (see wayfindingSpacingSize) — responsive to container height and row count */
+  line-height: v-bind(WAYFINDING_LINE_HEIGHT_RATIO);
   max-width: 90cqw;
 }
 .wayfinding-book {
@@ -1185,6 +1242,30 @@ defineExpose({ controlVideo, syncVideo })
      regardless of theme or background; the theme's outline/shadow effect was never meant to
      reach them. */
   text-shadow: none;
+}
+/* Three things share the row, so on a narrow screen they shrink further rather than overlap. */
+.wayfinding-progress-labels--with-page {
+  position: relative;
+  font-size: clamp(9px, 2.6cqw, 34px);
+}
+/* Centered on the bar rather than placed over the position marker, so it's in the same spot for
+   every passage. Its red is what ties it to that marker: a deeper shade of the same color, so
+   white text stays readable on it. Out of flow, so the bar's panel is the same height either way. */
+.wayfinding-page {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  transform: translateX(-50%);
+  padding: 0.1em 0.52em;
+  border-radius: 0.29em;
+  background: #d92f26;
+  color: #fff;
+  font-size: 1.24em;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
 }
 .wayfinding-progress-bar-wrapper {
   position: relative;

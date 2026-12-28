@@ -7,7 +7,7 @@ import {
   sampleRoles,
 } from '@/utils/sampleData'
 import { findRoleConflicts } from '@/utils/rosterConflicts'
-import { parseReference } from '@/utils/scriptureReference'
+import { parseReferences } from '@/utils/scriptureReference'
 import { buildSampleSlides } from '@/utils/sampleSlides'
 
 const songsById = new Map(sampleSongs.map((s) => [s.id, s]))
@@ -61,7 +61,7 @@ describe('sample data', () => {
       for (const item of service.items) {
         if (item.type !== 'scripture') continue
         expect(
-          parseReference(item.reference),
+          parseReferences(item.reference),
           `${service.id}/${item.id}: unparseable reference "${item.reference}"`,
         ).toBeDefined()
       }

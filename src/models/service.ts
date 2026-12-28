@@ -9,6 +9,8 @@ export interface SermonPassage {
   reference: string
   translation: string
   displayMode: 'full' | 'reference-only'
+  /** Same as a scripture item's own pageNumber below. */
+  pageNumber?: string
 }
 
 /** One presentable step after a sermon's main passage. Keeping references to the existing
@@ -23,6 +25,9 @@ export type ServiceItemContent =
       reference: string
       translation: string
       displayMode: 'full' | 'reference-only'
+      /** The page the passage is on in the congregation's Bibles, "611" or "610-611". Printed in
+       *  the bulletin, and on screen when LibrarySettings' showPageNumberOn... settings say so. */
+      pageNumber?: string
     }
   | { type: 'slide-ref'; slideId: string }
   /** Ad hoc, service-only slides — never saved to the Slide Library. */

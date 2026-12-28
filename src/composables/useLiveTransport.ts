@@ -11,6 +11,7 @@ import type { FlatSlide } from '@/utils/flattenService'
 import type { Service } from '@/models/service'
 import type { MediaItem, SlideLibraryItem } from '@/models/library'
 import type { ServiceReadinessResult } from '@/utils/serviceReadiness'
+import { pageNumberLabel } from '@/utils/pageNumber'
 import type {
   DisplayInfo,
   ExternalAppProfile,
@@ -405,11 +406,19 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
 
   // Shared by the live payload (sent to the presentation window/remote) and the Previous/Next
   // preview thumbnails below — same slide data, same settings, just a different destination.
+  function showsPageNumber(slide: FlatSlide): boolean {
+    const settings = settingsStore.librarySettings
+    // Only reference-only slides carry the surrounding books.
+    return !!(slide.wayfindingBooks
+      ? settings?.showPageNumberOnReferenceOnly
+      : settings?.showPageNumberOnFullText)
+  }
+
   function buildLiveContent(slide: FlatSlide | undefined): LiveSlideContent | undefined {
     if (!slide) return undefined
     const mediaUrl = slide.mediaId ? mediaUrlById.get(slide.mediaId) : undefined
     return {
-      itemLabel: slide.itemLabel,
+      itemLabel: slide.audienceLabel ?? slide.itemLabel,
       subLabel: slide.subLabel,
       slideLabel: operatorSlideLabel(slide),
       text: slide.text,
@@ -419,6 +428,7 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
       serviceDateTime: slide.serviceDateTime,
       wayfindingBooks: slide.wayfindingBooks,
       bibleProgress: slide.bibleProgress,
+      pageLabel: showsPageNumber(slide) ? pageNumberLabel(slide.pageNumber) : undefined,
       media:
         mediaUrl && slide.mediaId && slide.mediaKind && slide.mediaFit
           ? { url: mediaUrl, mediaId: slide.mediaId, kind: slide.mediaKind, fit: slide.mediaFit }

@@ -102,7 +102,10 @@ pnpm install
 # demo (the mock adapter); also the static demo build target
 pnpm dev
 
-# Full desktop app, real Tauri backend
+# Full desktop app with its own settings and library, separate from an installed copy's
+pnpm tauri:test
+
+# Full desktop app, sharing an installed copy's settings — and so its real library
 pnpm tauri dev
 ```
 
@@ -111,7 +114,8 @@ pnpm tauri dev
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Vite dev server, browser only — real web adapter or the mock demo, your choice at launch |
-| `pnpm tauri dev` | Full desktop app against the real Rust backend |
+| `pnpm tauri:test` | Full desktop app with its own identifier, so its settings and library are separate from an installed copy's |
+| `pnpm tauri dev` | Full desktop app sharing an installed copy's settings and library — changes are made to the real one |
 | `pnpm build` | Type-checks, then builds `dist/` — the same output used by the Tauri bundle and the static demo |
 | `pnpm preview` | Serves a built `dist/` locally |
 | `pnpm type-check` | `vue-tsc`, no emit |

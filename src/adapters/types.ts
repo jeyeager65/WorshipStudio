@@ -388,6 +388,9 @@ export interface LiveSlideContent {
   /** Reference-only scripture slides only — 0-1 fraction of the way through the whole Bible
    *  (by KJV verse count) this reference falls at, for the wayfinding progress bar. */
   bibleProgress?: number
+  /** Scripture slides only — "Page 611", shown with the reference. Only set when the church has
+   *  chosen to show page numbers on screen. */
+  pageLabel?: string
   /** Media/Video items only — the actual image/video to display live (spec sections 1/3). */
   media?: LiveMediaRef
   /** Full-text scripture and song slides only — auto-fit `text` within this range (spec section 1) rather than the static size used for other slide types. */

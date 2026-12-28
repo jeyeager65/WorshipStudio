@@ -12,7 +12,8 @@ import type {
   ScripturePassage,
   ScripturePassageVerse,
 } from '@/adapters/types'
-import { formatReference, isValidReference, parseReference } from '@/utils/scriptureReference'
+import type { ScriptureReference } from '@/models/scripture'
+import { areValidReferences, formatReferences, parseReferences } from '@/utils/scriptureReference'
 
 const VERSE_MARKER = /\[(\d+)\]\s*/g
 
@@ -124,12 +125,12 @@ function osisBookCode(bookName: string): string | undefined {
   return OSIS_BOOK_CODES[bookName]
 }
 
-function resolveCanonicalReference(referenceText: string) {
-  const parsed = parseReference(referenceText)
-  if (!parsed || !isValidReference(parsed)) {
+function parseValidReferences(referenceText: string): ScriptureReference[] {
+  const refs = parseReferences(referenceText)
+  if (!refs || !areValidReferences(refs)) {
     throw new Error(`"${referenceText}" isn't a valid scripture reference.`)
   }
-  return parsed
+  return refs
 }
 
 /** Real ESV API fetch (https://api.esv.org/docs/passage-text/) — see notes/release-process.md
@@ -138,11 +139,12 @@ function resolveCanonicalReference(referenceText: string) {
  *  ScripturePassageVerse[] shape the local KJV sample and the rest of the app already use;
  *  footnotes/headings/references are excluded since this app displays verse text only. */
 export async function resolveEsv(referenceText: string, apiKey: string): Promise<ScripturePassage> {
-  const parsed = resolveCanonicalReference(referenceText)
-  const canonicalReference = formatReference(parsed)
+  const refs = parseValidReferences(referenceText)
+  const canonicalReference = formatReferences(refs)
 
   const url = new URL('https://api.esv.org/v3/passage/text/')
-  url.searchParams.set('q', canonicalReference)
+  // Each range spelled out in full, so nothing hangs on how the API reads "1:1, 26-27; 2:15".
+  url.searchParams.set('q', refs.map((ref) => formatReferences([ref])).join(';'))
   url.searchParams.set('include-passage-references', 'false')
   url.searchParams.set('include-verse-numbers', 'true')
   url.searchParams.set('include-footnotes', 'false')
@@ -167,12 +169,14 @@ export async function resolveEsv(referenceText: string, apiKey: string): Promise
       `Failed to parse the ESV API response: ${error instanceof Error ? error.message : String(error)}`,
     )
   }
-  const text = body.passages?.[0]
-  if (text === undefined) {
-    throw new Error(`The ESV API returned no text for ${canonicalReference}.`)
+  // One passage back per range asked for. Fewer means part of the reading would silently go
+  // missing from the screen.
+  const passages = body.passages ?? []
+  if (passages.length !== refs.length) {
+    throw new Error(`The ESV API returned no text for part of ${canonicalReference}.`)
   }
 
-  const verses = parseBracketedVerses(text)
+  const verses = passages.flatMap(parseBracketedVerses)
   if (verses.length === 0) {
     throw new Error(`The ESV API returned no verse text for ${canonicalReference}.`)
   }
@@ -195,27 +199,19 @@ function stringOrEmpty(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
-/** Real api.bible fetch (https://scripture.api.bible/docs) for translations beyond the bundled
- *  KJV/ESV — e.g. NIV. `bibleId` is the specific catalog id chosen in Settings (Bible
- *  Translations), since api.bible hosts many editions per language. `translationCode` is the
- *  app's own short label (e.g. "NIV") echoed back into the response, since api.bible's own
- *  abbreviation for the same edition may differ (e.g. "NIV11"). */
-export async function resolveApiBible(
-  referenceText: string,
+async function fetchApiBibleRange(
+  ref: ScriptureReference,
   bibleId: string,
-  translationCode: string,
   apiKey: string,
-): Promise<ScripturePassage> {
-  const parsed = resolveCanonicalReference(referenceText)
-  const canonicalReference = formatReference(parsed)
-  const bookCode = osisBookCode(parsed.book)
+): Promise<{ content: string; copyright: string }> {
+  const bookCode = osisBookCode(ref.book)
   if (bookCode === undefined) {
-    throw new Error(`"${parsed.book}" isn't supported by api.bible yet.`)
+    throw new Error(`"${ref.book}" isn't supported by api.bible yet.`)
   }
   const passageId =
-    parsed.startChapter === parsed.endChapter && parsed.startVerse === parsed.endVerse
-      ? `${bookCode}.${parsed.startChapter}.${parsed.startVerse}`
-      : `${bookCode}.${parsed.startChapter}.${parsed.startVerse}-${bookCode}.${parsed.endChapter}.${parsed.endVerse}`
+    ref.startChapter === ref.endChapter && ref.startVerse === ref.endVerse
+      ? `${bookCode}.${ref.startChapter}.${ref.startVerse}`
+      : `${bookCode}.${ref.startChapter}.${ref.startVerse}-${bookCode}.${ref.endChapter}.${ref.endVerse}`
 
   const url = new URL(`https://api.scripture.api.bible/v1/bibles/${bibleId}/passages/${passageId}`)
   url.searchParams.set('content-type', 'text')
@@ -240,13 +236,38 @@ export async function resolveApiBible(
       `Failed to parse the api.bible response: ${error instanceof Error ? error.message : String(error)}`,
     )
   }
-  const content = body.data?.content ?? ''
-  const verses = parseBracketedVerses(content)
-  if (verses.length === 0) {
-    throw new Error(`api.bible returned no verse text for ${canonicalReference}.`)
+  return {
+    content: body.data?.content ?? '',
+    copyright: stringOrEmpty(body.data?.copyright).trim(),
+  }
+}
+
+/** Real api.bible fetch (https://scripture.api.bible/docs) for translations beyond the bundled
+ *  KJV/ESV — e.g. NIV. `bibleId` is the specific catalog id chosen in Settings (Bible
+ *  Translations), since api.bible hosts many editions per language. `translationCode` is the
+ *  app's own short label (e.g. "NIV") echoed back into the response, since api.bible's own
+ *  abbreviation for the same edition may differ (e.g. "NIV11"). */
+export async function resolveApiBible(
+  referenceText: string,
+  bibleId: string,
+  translationCode: string,
+  apiKey: string,
+): Promise<ScripturePassage> {
+  const refs = parseValidReferences(referenceText)
+  const canonicalReference = formatReferences(refs)
+  const verses: ScripturePassageVerse[] = []
+  let copyright = ''
+  for (const ref of refs) {
+    // A passage id covers one continuous range, so each range is its own request.
+    const data = await fetchApiBibleRange(ref, bibleId, apiKey)
+    const rangeVerses = parseBracketedVerses(data.content)
+    if (rangeVerses.length === 0) {
+      throw new Error(`api.bible returned no verse text for ${formatReferences([ref])}.`)
+    }
+    verses.push(...rangeVerses)
+    copyright = data.copyright
   }
 
-  const copyright = stringOrEmpty(body.data?.copyright).trim()
   return {
     reference: canonicalReference,
     translation: translationCode,

@@ -19,6 +19,7 @@ import {
   applySermonEdit,
   defaultSermonRole,
   findSermonItem,
+  sermonMainPassage as mainPassageOf,
   sermonMainReference,
   sermonPreacherId,
 } from '@/utils/sermonInfo'
@@ -28,6 +29,7 @@ import { applyServiceTemplate } from '@/utils/serviceTemplate'
 import FiveMinuteTimePicker from '@/components/FiveMinuteTimePicker.vue'
 import { useDocumentHistory } from '@/composables/useDocumentHistory'
 import { getAdapter } from '@/adapters'
+import PageNumberField from '@/components/PageNumberField.vue'
 import ScriptureReferencePicker, {
   type ScriptureReferenceValue,
 } from '@/components/ScriptureReferencePicker.vue'
@@ -55,6 +57,7 @@ const { isDirty, saving, saveHandler } = storeToRefs(useUnsavedChangesStore())
 const historyStore = useHistoryStore()
 const sermonTitle = ref('')
 const passage = ref('')
+const passagePage = ref<string>()
 const preacherId = ref<string>()
 const applyingTemplate = ref(false)
 const templateToApply = ref<string>()
@@ -243,6 +246,7 @@ watch(
     const sermon = next && findSermonItem(next)
     sermonTitle.value = sermon?.title ?? ''
     passage.value = sermon ? sermonMainReference(sermon) : ''
+    passagePage.value = sermon && mainPassageOf(sermon)?.pageNumber
     preacherId.value = next ? sermonPreacherId(next, sermon) : undefined
     serviceDate.value = next?.date ?? ''
     serviceTime.value = next?.time ?? ''
@@ -258,13 +262,18 @@ watch([serviceDate, serviceTime, serviceType], () => {
   service.value.serviceTypeId = serviceType.value
 })
 
-watch([sermonTitle, passage, preacherId], () => {
+watch([sermonTitle, passage, passagePage, preacherId], () => {
   const current = service.value
   if (!current) return
   if (!sermonTitle.value && !passage.value && !preacherId.value && !findSermonItem(current)) return
   applySermonEdit(
     current,
-    { title: sermonTitle.value, passageReference: passage.value, preacherId: preacherId.value },
+    {
+      title: sermonTitle.value,
+      passageReference: passage.value,
+      pageNumber: passagePage.value,
+      preacherId: preacherId.value,
+    },
     defaultSermonRole(serviceTemplatesStore.serviceTemplates, current.serviceTypeId),
     settingsStore.librarySettings?.defaultTranslationCode ?? 'KJV',
   )
@@ -275,7 +284,12 @@ function openScripturePicker(itemId: string) {
   scriptureSlotId.value = itemId
   scriptureDraft.value =
     item?.type === 'scripture'
-      ? { reference: item.reference, translation: item.translation, displayMode: item.displayMode }
+      ? {
+          reference: item.reference,
+          translation: item.translation,
+          displayMode: item.displayMode,
+          pageNumber: item.pageNumber,
+        }
       : {
           reference: '',
           translation: settingsStore.librarySettings?.defaultTranslationCode ?? '',
@@ -297,6 +311,7 @@ function fillScriptureSlot() {
     reference: scriptureDraft.value.reference,
     translation: scriptureDraft.value.translation,
     displayMode: scriptureDraft.value.displayMode,
+    pageNumber: scriptureDraft.value.pageNumber,
     roleId: slot.roleId,
     bulletinLabel: slot.type === 'placeholder' ? slot.label : slot.bulletinLabel,
     bulletinNote: slot.bulletinNote,
@@ -312,6 +327,7 @@ function openSermonPassageEditor(passageId?: string) {
         reference: existing.reference,
         translation: existing.translation,
         displayMode: existing.displayMode,
+        pageNumber: existing.pageNumber,
       }
     : {
         reference: '',
@@ -422,7 +438,12 @@ async function savePlan() {
     if (sermonTitle.value || passage.value || preacherId.value || findSermonItem(current)) {
       applySermonEdit(
         current,
-        { title: sermonTitle.value, passageReference: passage.value, preacherId: preacherId.value },
+        {
+          title: sermonTitle.value,
+          passageReference: passage.value,
+          pageNumber: passagePage.value,
+          preacherId: preacherId.value,
+        },
         defaultSermonRole(serviceTemplatesStore.serviceTemplates, current.serviceTypeId),
         settingsStore.librarySettings?.defaultTranslationCode ?? 'KJV',
       )
@@ -699,13 +720,14 @@ async function applyTemplate() {
                 variant="outlined"
                 clearable
                 hide-details /></v-col
-            ><v-col cols="12" lg="6"
+            ><v-col cols="8" lg="4"
               ><v-text-field
                 v-model="passage"
                 label="Main Passage"
                 placeholder="e.g. Matthew 6:9-13"
                 variant="outlined"
                 hide-details /></v-col
+            ><v-col cols="4" lg="2"><PageNumberField v-model="passagePage" hide-details /></v-col
           ></v-row>
         </section>
         <section v-if="sermonItem" class="plan-sermon-flow">

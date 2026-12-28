@@ -23,13 +23,8 @@ import type {
   StudioAdapter,
   SyncStatus,
 } from '@/adapters/types'
-import { loadKjv } from '@/adapters/mock/scriptureFixtures'
-import {
-  formatReference,
-  getBookNames,
-  isValidReference,
-  parseReference,
-} from '@/utils/scriptureReference'
+import { resolveKjv } from '@/utils/kjvPassage'
+import { getBookNames } from '@/utils/scriptureReference'
 import { createLiveAudienceWindowPort } from '@/utils/liveAudienceWindow'
 import { logger } from '@/utils/logger'
 import { createWebAnnouncementsPort } from './announcements'
@@ -160,25 +155,7 @@ export function createWebAdapter(root: FileSystemDirectoryHandle): StudioAdapter
             return resolveApiBible(reference, entry.bibleId, translationCode, apiKey)
           }
         }
-        const parsed = parseReference(reference)
-        if (!parsed || !isValidReference(parsed))
-          throw new Error(`"${reference}" isn't a valid scripture reference.`)
-        const kjv = await loadKjv()
-        const bookData = kjv[parsed.book]
-        const verses: ScripturePassage['verses'] = []
-        for (let chapter = parsed.startChapter; chapter <= parsed.endChapter; chapter++) {
-          const verseFrom = chapter === parsed.startChapter ? parsed.startVerse : 1
-          const verseTo = chapter === parsed.endChapter ? parsed.endVerse : Number.MAX_SAFE_INTEGER
-          const chapterData = bookData?.[chapter] ?? {}
-          for (const [verseNumber, text] of Object.entries(chapterData)) {
-            const number = Number(verseNumber)
-            if (number >= verseFrom && number <= verseTo) verses.push({ number, text })
-          }
-        }
-        if (verses.length === 0) {
-          throw new Error(`No KJV text found for ${formatReference(parsed)}.`)
-        }
-        return { reference: formatReference(parsed), translation: translationCode, verses }
+        return resolveKjv(reference, translationCode)
       },
       getBookList: async () => getBookNames(),
       listTranslations: async () => {

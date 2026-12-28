@@ -60,40 +60,149 @@ export function isValidReference(ref: ScriptureReference): boolean {
   return true
 }
 
-// Matches "Book C", "Book C:V", "Book C:V-V2", "Book C:V-C2:V2" — book name is everything
-// before the trailing chapter/verse numbers, so it naturally handles multi-word and
-// numbered-prefix book names ("1 Corinthians", "Song of Solomon") without a fixed list.
-const REFERENCE_PATTERN = /^(.+?)\s+(\d+)(?:\s*:\s*(\d+)(?:\s*-\s*(?:(\d+)\s*:\s*)?(\d+))?)?\s*$/
+/** Validates every range of a parsed reference, and that they run forward without overlapping —
+ *  a page's verse label and chapter are worked out by walking the ranges in order. */
+export function areValidReferences(refs: ScriptureReference[]): boolean {
+  return (
+    refs.length > 0 &&
+    refs.every(isValidReference) &&
+    refs.every((ref, i) => {
+      const previous = refs[i - 1]
+      if (!previous) return true
+      return ref.startChapter === previous.endChapter
+        ? ref.startVerse > previous.endVerse
+        : ref.startChapter > previous.endChapter
+    })
+  )
+}
+
+// The book name is everything before the first chapter number that's followed only by numbers and
+// separators, so it naturally handles multi-word and numbered-prefix book names ("1 Corinthians",
+// "Song of Solomon") without a fixed list.
+const REFERENCE_PATTERN = /^(.+?)\s+(\d[\d\s:,;-]*)$/
+
+// One comma- or semicolon-separated part: "V", "C:V", "V-V2", "C:V-V2", "C:V-C2:V2", "C-C2:V2".
+const CLAUSE_PATTERN = /^(?:(\d+)\s*:\s*)?(\d+)(?:\s*-\s*(?:(\d+)\s*:\s*)?(\d+))?$/
 
 /**
- * Parses a free-text reference like "John 3:16-17" or "John 3:16-4:2" (spec section 2,
- * "Type a reference" mode). Returns undefined if the text doesn't look like a reference at
- * all, or refers to an unknown book — callers should distinguish that from a
- * structurally-valid-but-out-of-range reference via isValidReference, so the UI can show
- * "verse out of range" instead of a generic parse failure.
+ * Parses a free-text reference (spec section 2, "Type a reference" mode) into the verse ranges it
+ * names, all in one book: "John 3:16-4:2" is one range, "Psalm 118:1, 24-26, 29" is three.
+ * Returns undefined if the text doesn't look like a reference at all, or refers to an unknown
+ * book — callers should distinguish that from a structurally-valid-but-out-of-range reference via
+ * areValidReferences.
  *
- * A bare "Book C" (no verse) resolves to the whole chapter. Disjoint multi-clause
- * references (e.g. "Psalm 135:3, 5-7") are out of scope for this parser — per spec, those
- * are only supported by API-based translations passing the raw text straight through,
- * which isn't implemented yet (M5 local-file-import slice only).
+ * A number with no chapter of its own is a chapter at the start and after a semicolon ("Isaiah
+ * 46-47", "John 3:16; 4"). After a comma it's whatever the part before it was: a verse in the
+ * same chapter ("John 3:16, 18") or another chapter ("Psalm 1, 3").
+ *
+ * Matches the desktop backend's parser exactly (parse_references in
+ * src-tauri/src/domain/scripture.rs).
  */
-export function parseReference(text: string): ScriptureReference | undefined {
-  const match = REFERENCE_PATTERN.exec(text.trim())
+export function parseReferences(text: string): ScriptureReference[] | undefined {
+  const match = REFERENCE_PATTERN.exec(text.replace(/[–—]/g, '-').trim())
   if (!match) return undefined
-  const [, bookText, chapterText, startVerseText, endChapterText, endVerseText] = match
-  const book = findBook(bookText)
+  const book = findBook(match[1]!)
   if (!book) return undefined
+  const lastVerse = (chapter: number) => book.chapters[chapter - 1] ?? 1
 
-  const startChapter = Number(chapterText)
-  const startVerse = startVerseText ? Number(startVerseText) : 1
-  const endChapter = endChapterText ? Number(endChapterText) : startChapter
-  const endVerse = endVerseText
-    ? Number(endVerseText)
-    : startVerseText
-      ? startVerse
-      : (book.chapters[startChapter - 1] ?? startVerse)
+  const refs: ScriptureReference[] = []
+  for (const group of match[2]!.split(';')) {
+    // The chapter a bare number is a verse of; undefined while bare numbers are chapters.
+    let verseChapter: number | undefined
+    for (const clauseText of group.split(',')) {
+      const clause = CLAUSE_PATTERN.exec(clauseText.trim())
+      if (!clause) return undefined
+      const chapter = clause[1] ? Number(clause[1]) : verseChapter
+      const start = Number(clause[2])
+      const startChapter = chapter ?? start
+      const startVerse = chapter === undefined ? 1 : start
 
-  return { book: book.name, startChapter, startVerse, endChapter, endVerse }
+      let endChapter = startChapter
+      let endVerse = chapter === undefined ? lastVerse(startChapter) : startVerse
+      if (clause[3]) {
+        endChapter = Number(clause[3])
+        endVerse = Number(clause[4])
+      } else if (clause[4]) {
+        const end = Number(clause[4])
+        if (chapter === undefined) endChapter = end
+        endVerse = chapter === undefined ? lastVerse(end) : end
+      }
+      if (chapter !== undefined || clause[3]) verseChapter = endChapter
+      refs.push({ book: book.name, startChapter, startVerse, endChapter, endVerse })
+    }
+  }
+  return refs
+}
+
+/** Where a range starts at an earlier verse of the chapter the one before it ended in. */
+function findBackwardVerse(refs: ScriptureReference[]): number {
+  return refs.findIndex((ref, i) => {
+    const previous = refs[i - 1]
+    return (
+      !!previous && ref.startChapter === previous.endChapter && ref.startVerse < previous.endVerse
+    )
+  })
+}
+
+/**
+ * What to tell someone whose reference was refused because a number after a comma was meant as a
+ * chapter: "John 3:16-17, 4-5:3" reads the 4 as verse 4. Undefined unless semicolons are all it
+ * takes to make the reference valid — it's never corrected silently, since in "John 3:2, 4" the
+ * same comma does mean a verse.
+ */
+export function suggestSemicolon(text: string): string | undefined {
+  let suggestion = text.trim()
+  let problem: string | undefined
+  for (;;) {
+    const refs = parseReferences(suggestion)
+    if (!refs) return undefined
+    if (areValidReferences(refs)) {
+      return problem && `${problem}, use a semicolon: ${suggestion}`
+    }
+    const index = findBackwardVerse(refs)
+    if (index === -1) return undefined
+    const verse = refs[index]!.startVerse
+    problem ??= `Verse ${verse} comes before verse ${refs[index - 1]!.endVerse}. For chapter ${verse}`
+
+    // One separator between each pair of ranges, so the range's own is the one before it.
+    const separator = [...suggestion.matchAll(/[,;]/g)][index - 1]!
+    if (separator[0] === ';') return undefined
+    suggestion = `${suggestion.slice(0, separator.index)};${suggestion.slice(separator.index + 1)}`
+  }
+}
+
+export interface VersePosition {
+  chapter: number
+  /** Which of the reference's ranges the verse belongs to. */
+  range: number
+}
+
+/**
+ * Where each of a resolved passage's verses sits in the reference it came from — the verses carry
+ * only their own number. Walks the reference's verses in order, taking the next one with each
+ * number, so a verse some translations leave out is simply passed over. A number the reference
+ * doesn't have stays with the verse before it.
+ */
+export function locateVerses(refs: ScriptureReference[], numbers: number[]): VersePosition[] {
+  const expected = refs.flatMap((ref, range) => {
+    const verses: (VersePosition & { number: number })[] = []
+    for (let chapter = ref.startChapter; chapter <= ref.endChapter; chapter++) {
+      const from = chapter === ref.startChapter ? ref.startVerse : 1
+      const to = chapter === ref.endChapter ? ref.endVerse : getVerseCount(ref.book, chapter)
+      for (let number = from; number <= to; number++) verses.push({ chapter, range, number })
+    }
+    return verses
+  })
+  let next = 0
+  let last: VersePosition = { chapter: refs[0]?.startChapter ?? 1, range: 0 }
+  return numbers.map((number) => {
+    const found = expected.findIndex((verse, i) => i >= next && verse.number === number)
+    if (found !== -1) {
+      next = found + 1
+      last = { chapter: expected[found]!.chapter, range: expected[found]!.range }
+    }
+    return last
+  })
 }
 
 export interface WayfindingBook {
@@ -156,16 +265,56 @@ export function getBibleProgress(ref: ScriptureReference): number | undefined {
   return (versesBeforeBook + versesBeforeChapter + ref.startVerse) / TOTAL_BIBLE_VERSES
 }
 
-export function formatReference(ref: ScriptureReference): string {
-  const wholeChapter =
-    ref.startVerse === 1 &&
-    ref.endChapter === ref.startChapter &&
-    ref.endVerse === getVerseCount(ref.book, ref.startChapter)
-  if (wholeChapter) return `${ref.book} ${ref.startChapter}`
-  if (ref.startChapter === ref.endChapter) {
-    return ref.startVerse === ref.endVerse
-      ? `${ref.book} ${ref.startChapter}:${ref.startVerse}`
-      : `${ref.book} ${ref.startChapter}:${ref.startVerse}-${ref.endVerse}`
+/** The part of a range after its chapter: "16", "16-17", "16-4:2". */
+function formatVerses(ref: ScriptureReference): string {
+  if (ref.startChapter !== ref.endChapter) {
+    return `${ref.startVerse}-${ref.endChapter}:${ref.endVerse}`
   }
-  return `${ref.book} ${ref.startChapter}:${ref.startVerse}-${ref.endChapter}:${ref.endVerse}`
+  return ref.startVerse === ref.endVerse ? `${ref.startVerse}` : `${ref.startVerse}-${ref.endVerse}`
+}
+
+/** One range without its book: "46-47" (whole chapters), "3:16-17", "3:16-4:2". */
+function formatRange(ref: ScriptureReference): string {
+  const wholeChapters =
+    ref.startVerse === 1 && ref.endVerse === getVerseCount(ref.book, ref.endChapter)
+  if (!wholeChapters) return `${ref.startChapter}:${formatVerses(ref)}`
+  return ref.startChapter === ref.endChapter
+    ? `${ref.startChapter}`
+    : `${ref.startChapter}-${ref.endChapter}`
+}
+
+/** The canonical text for a parsed reference — "Genesis 1:1, 26-27; 2:15-17" — which parses back
+ *  to the same ranges. */
+export function formatReferences(refs: ScriptureReference[]): string {
+  return refs
+    .map((ref, i) => {
+      const previous = refs[i - 1]
+      if (!previous) return `${ref.book} ${formatRange(ref)}`
+      return ref.startChapter === previous.endChapter
+        ? `, ${formatVerses(ref)}`
+        : `; ${formatRange(ref)}`
+    })
+    .join('')
+}
+
+/** The part of a reference that falls in the given chapters: chapter 4 of "John 3:16-17; 4; 5:3"
+ *  is "John 4", and of "John 3:16-4:2" is "John 4:1-2". */
+export function clipToChapters(
+  refs: ScriptureReference[],
+  firstChapter: number,
+  lastChapter: number,
+): ScriptureReference[] {
+  return refs
+    .filter((ref) => ref.startChapter <= lastChapter && ref.endChapter >= firstChapter)
+    .map((ref) => {
+      const startsBefore = ref.startChapter < firstChapter
+      const endsAfter = ref.endChapter > lastChapter
+      return {
+        book: ref.book,
+        startChapter: startsBefore ? firstChapter : ref.startChapter,
+        startVerse: startsBefore ? 1 : ref.startVerse,
+        endChapter: endsAfter ? lastChapter : ref.endChapter,
+        endVerse: endsAfter ? getVerseCount(ref.book, lastChapter) : ref.endVerse,
+      }
+    })
 }

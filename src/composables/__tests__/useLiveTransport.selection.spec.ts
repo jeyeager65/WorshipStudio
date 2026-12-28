@@ -48,8 +48,25 @@ function serviceWithThreeItems(): Service {
  *  "the selection followed" and "the selection never moved" are the same assertion. */
 const flatSlides = [
   { key: 'a:0', itemIndex: 0, itemId: 'item-a', itemLabel: 'Welcome', subLabel: '', text: '' },
-  { key: 'b:0', itemIndex: 1, itemId: 'item-b', itemLabel: 'John 1:1', subLabel: 'KJV', text: '' },
-  { key: 'c:0', itemIndex: 2, itemId: 'item-c', itemLabel: 'Benediction', subLabel: '', text: '' },
+  {
+    key: 'b:0',
+    itemIndex: 1,
+    itemId: 'item-b',
+    itemLabel: 'John 1:1',
+    subLabel: 'KJV',
+    text: '',
+    pageNumber: '886',
+  },
+  {
+    key: 'c:0',
+    itemIndex: 2,
+    itemId: 'item-c',
+    itemLabel: 'Isaiah 50:4-11',
+    subLabel: 'Reference Only',
+    text: '',
+    pageNumber: '611',
+    wayfindingBooks: [{ name: 'Isaiah', distance: 0 }],
+  },
 ]
 
 function mountTransport() {
@@ -138,5 +155,22 @@ describe('useLiveTransport selection follows live', () => {
     await api.next()
     expect(api.liveSlide.value?.key).toBe('b:0')
     expect(selectedItemIndex.value).toBe(1)
+  })
+  it('shows page numbers on each kind of scripture slide only when its own setting is on', () => {
+    const { api } = mountTransport()
+    const settings = useSettingsStore()
+    const shown = (choices: object) => {
+      settings.librarySettings = {
+        ...choices,
+        fontSizesPx: { slide: {}, wayfinding: {} },
+      } as unknown as typeof settings.librarySettings
+      // The full-text reading is live and the reference-only one is next.
+      return [1, 2].map((slot) => api.previewSlots.value[slot]!.content?.pageLabel)
+    }
+    api.goLive(1)
+
+    expect(shown({})).toEqual([undefined, undefined])
+    expect(shown({ showPageNumberOnFullText: true })).toEqual(['Page 886', undefined])
+    expect(shown({ showPageNumberOnReferenceOnly: true })).toEqual([undefined, 'Page 611'])
   })
 })

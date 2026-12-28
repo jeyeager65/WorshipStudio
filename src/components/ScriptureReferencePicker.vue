@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { getAdapter } from '@/adapters'
+import PageNumberField from '@/components/PageNumberField.vue'
 import {
-  formatReference,
+  areValidReferences,
+  formatReferences,
   getBookNames,
   getChapterCount,
   getVerseCount,
-  isValidReference,
-  parseReference,
+  parseReferences,
+  suggestSemicolon,
 } from '@/utils/scriptureReference'
 import type { ScriptureReference } from '@/models/scripture'
 import type { ScripturePassage, ScriptureTranslation } from '@/adapters/types'
@@ -16,6 +18,7 @@ export interface ScriptureReferenceValue {
   reference: string
   translation: string
   displayMode: 'full' | 'reference-only'
+  pageNumber?: string
 }
 
 // Shared by the Scripture add-tab (one instance) and the Sermon add-tab's passages list (N
@@ -48,6 +51,7 @@ const endChapter = ref<number>()
 const endVerse = ref<number>()
 const displayMode = ref<'full' | 'reference-only'>(props.modelValue.displayMode)
 const translationCode = ref<string | undefined>(props.modelValue.translation || undefined)
+const pageNumber = ref<string | undefined>(props.modelValue.pageNumber)
 const preview = ref<ScripturePassage>()
 const previewText = computed(() =>
   preview.value ? preview.value.verses.map((v) => `${v.number} ${v.text}`).join(' ') : '',
@@ -101,20 +105,29 @@ watch(endChapter, () => {
   endVerse.value = undefined
 })
 
-const activeReference = computed<ScriptureReference | undefined>(() => {
-  if (entryMode.value === 'type') return parseReference(refText.value)
+const activeReferences = computed<ScriptureReference[] | undefined>(() => {
+  if (entryMode.value === 'type') return parseReferences(refText.value)
   if (!book.value || !startChapter.value || !startVerse.value) return undefined
-  return {
-    book: book.value,
-    startChapter: startChapter.value,
-    startVerse: startVerse.value,
-    endChapter: endChapter.value ?? startChapter.value,
-    endVerse: endVerse.value ?? startVerse.value,
-  }
+  return [
+    {
+      book: book.value,
+      startChapter: startChapter.value,
+      startVerse: startVerse.value,
+      endChapter: endChapter.value ?? startChapter.value,
+      endVerse: endVerse.value ?? startVerse.value,
+    },
+  ]
 })
-const isValid = computed(() => !!activeReference.value && isValidReference(activeReference.value))
+const isValid = computed(
+  () => !!activeReferences.value && areValidReferences(activeReferences.value),
+)
+const referenceError = computed(() =>
+  refText.value && !isValid.value
+    ? (suggestSemicolon(refText.value) ?? 'Not a recognized reference')
+    : undefined,
+)
 const activeReferenceText = computed(() =>
-  activeReference.value ? formatReference(activeReference.value) : '',
+  activeReferences.value ? formatReferences(activeReferences.value) : '',
 )
 
 // Live preview, re-fetched whenever the resolved reference/translation changes. A request
@@ -140,11 +153,12 @@ watch([activeReferenceText, translationCode, displayMode], async () => {
   }
 })
 
-watch([activeReferenceText, translationCode, displayMode], () => {
+watch([activeReferenceText, translationCode, displayMode, pageNumber], () => {
   emit('update:modelValue', {
     reference: activeReferenceText.value,
     translation: translationCode.value ?? '',
     displayMode: displayMode.value,
+    pageNumber: pageNumber.value,
   })
 })
 
@@ -166,12 +180,11 @@ defineExpose({
       v-if="entryMode === 'type'"
       v-model="refText"
       label="Reference"
-      placeholder="e.g. John 3:16-17"
+      placeholder="e.g. John 3:16-17 or Psalm 118:1, 24-26"
       variant="outlined"
       density="compact"
       autofocus
-      :error="!!refText && !isValid"
-      :error-messages="refText && !isValid ? ['Not a recognized reference'] : []"
+      :error-messages="referenceError"
     />
 
     <template v-else>
@@ -219,6 +232,13 @@ defineExpose({
         />
       </div>
     </template>
+
+    <PageNumberField
+      v-model="pageNumber"
+      density="compact"
+      hint="Optional. Printed in the bulletin after the reference."
+      persistent-hint
+    />
 
     <v-btn-toggle v-model="displayMode" mandatory density="compact" divided class="my-3">
       <v-btn value="full" size="small">Show Full Text</v-btn>

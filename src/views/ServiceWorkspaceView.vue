@@ -13,6 +13,7 @@ import ServiceDetailsDialog from '@/components/service-workspace/ServiceDetailsD
 import ReadinessDialog from '@/components/service-workspace/ReadinessDialog.vue'
 import LiveTransportBar from '@/components/service-workspace/LiveTransportBar.vue'
 import AudiencePresentationDialog from '@/components/service-workspace/AudiencePresentationDialog.vue'
+import PageNumberField from '@/components/PageNumberField.vue'
 import AddServiceItemDialog, {
   type AddItemType,
 } from '@/components/service-workspace/AddServiceItemDialog.vue'
@@ -1836,16 +1837,24 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
           </template>
 
           <template v-else-if="selectedItem.type === 'scripture'">
-            <v-text-field
-              v-model="scriptureReferenceDraft"
-              label="Reference"
-              placeholder="e.g. John 3:16-17"
-              variant="outlined"
-              density="compact"
-              style="max-width: 460px"
-              class="mb-2"
-              @blur="commitScriptureReference(selectedItem!.id)"
-            />
+            <div class="d-flex ga-3 mb-4">
+              <v-text-field
+                v-model="scriptureReferenceDraft"
+                label="Reference"
+                placeholder="e.g. John 3:16-17"
+                variant="outlined"
+                density="compact"
+                hide-details
+                style="max-width: 460px"
+                @blur="commitScriptureReference(selectedItem!.id)"
+              /><PageNumberField
+                v-model="selectedItem.pageNumber"
+                density="compact"
+                style="flex: 0 0 170px"
+                hide-details
+              />
+            </div>
+
             <v-btn-toggle
               :model-value="selectedItem.displayMode"
               mandatory
@@ -2199,14 +2208,22 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
               </div>
               <div v-if="expandedMainSermonPassage" class="sermon-flow-detail">
                 <template v-if="editingSermonPassageId === mainSermonPassage.id">
-                  <v-text-field
-                    v-model="sermonPassageReferenceDrafts[mainSermonPassage.id]"
-                    label="Reference"
-                    variant="outlined"
-                    density="compact"
-                    class="mb-2"
-                    @blur="commitSermonPassageReference(selectedItem!.id, mainSermonPassage.id)"
-                  />
+                  <div class="d-flex ga-3 mb-4">
+                    <v-text-field
+                      v-model="sermonPassageReferenceDrafts[mainSermonPassage.id]"
+                      label="Reference"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      @blur="commitSermonPassageReference(selectedItem!.id, mainSermonPassage.id)"
+                    /><PageNumberField
+                      v-model="mainSermonPassage.pageNumber"
+                      density="compact"
+                      style="flex: 0 0 170px"
+                      hide-details
+                    />
+                  </div>
+
                   <v-btn-toggle
                     :model-value="mainSermonPassage.displayMode"
                     mandatory
@@ -2406,18 +2423,27 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                   class="sermon-flow-detail"
                 >
                   <template v-if="editingSermonPassageId === sermonFlowPassage(entry)!.id"
-                    ><v-text-field
-                      v-model="sermonPassageReferenceDrafts[sermonFlowPassage(entry)!.id]"
-                      label="Reference"
-                      variant="outlined"
-                      density="compact"
-                      class="mb-2"
-                      @blur="
-                        commitSermonPassageReference(
-                          selectedSermonId(),
-                          sermonFlowPassage(entry)!.id,
-                        )
-                      " /><v-btn-toggle
+                    ><div class="d-flex ga-3 mb-4">
+                      <v-text-field
+                        v-model="sermonPassageReferenceDrafts[sermonFlowPassage(entry)!.id]"
+                        label="Reference"
+                        variant="outlined"
+                        density="compact"
+                        hide-details
+                        @blur="
+                          commitSermonPassageReference(
+                            selectedSermonId(),
+                            sermonFlowPassage(entry)!.id,
+                          )
+                        "
+                      /><PageNumberField
+                        v-model="sermonFlowPassage(entry)!.pageNumber"
+                        density="compact"
+                        style="flex: 0 0 170px"
+                        hide-details
+                      />
+                    </div>
+                    <v-btn-toggle
                       :model-value="sermonFlowPassage(entry)!.displayMode"
                       mandatory
                       density="compact"
@@ -2615,16 +2641,24 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                   </div>
                 </div>
                 <template v-if="editingSermonPassageId === mainSermonPassage.id">
-                  <v-text-field
-                    v-model="sermonPassageReferenceDrafts[mainSermonPassage.id]"
-                    label="Reference"
-                    placeholder="e.g. John 3:16-17"
-                    variant="outlined"
-                    density="compact"
-                    style="max-width: 460px"
-                    class="mb-2"
-                    @blur="commitSermonPassageReference(selectedItem!.id, mainSermonPassage.id)"
-                  />
+                  <div class="d-flex ga-3 mb-4">
+                    <v-text-field
+                      v-model="sermonPassageReferenceDrafts[mainSermonPassage.id]"
+                      label="Reference"
+                      placeholder="e.g. John 3:16-17"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      style="max-width: 460px"
+                      @blur="commitSermonPassageReference(selectedItem!.id, mainSermonPassage.id)"
+                    /><PageNumberField
+                      v-model="mainSermonPassage.pageNumber"
+                      density="compact"
+                      style="flex: 0 0 170px"
+                      hide-details
+                    />
+                  </div>
+
                   <v-btn-toggle
                     :model-value="mainSermonPassage.displayMode"
                     mandatory
@@ -2853,16 +2887,24 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                     </div>
                     <div v-if="expandedSupportingPassageId === passage.id" class="mt-2 ml-6">
                       <template v-if="editingSermonPassageId === passage.id">
-                        <v-text-field
-                          v-model="sermonPassageReferenceDrafts[passage.id]"
-                          label="Reference"
-                          placeholder="e.g. John 3:16-17"
-                          variant="outlined"
-                          density="compact"
-                          style="max-width: 460px"
-                          class="mb-2"
-                          @blur="commitSermonPassageReference(selectedItem!.id, passage.id)"
-                        />
+                        <div class="d-flex ga-3 mb-4">
+                          <v-text-field
+                            v-model="sermonPassageReferenceDrafts[passage.id]"
+                            label="Reference"
+                            placeholder="e.g. John 3:16-17"
+                            variant="outlined"
+                            density="compact"
+                            hide-details
+                            style="max-width: 460px"
+                            @blur="commitSermonPassageReference(selectedItem!.id, passage.id)"
+                          /><PageNumberField
+                            v-model="passage.pageNumber"
+                            density="compact"
+                            style="flex: 0 0 170px"
+                            hide-details
+                          />
+                        </div>
+
                         <v-btn-toggle
                           :model-value="passage.displayMode"
                           mandatory
