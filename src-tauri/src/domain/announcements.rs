@@ -39,12 +39,14 @@ mod tests {
     fn sample(id: &str) -> Announcement {
         Announcement {
             id: id.to_string(),
+            topic: Some("VBS".to_string()),
             text: "Snack & prize donations needed for VBS".to_string(),
             event_date: None,
             event_end_date: None,
             event_time: None,
             show_from: None,
             show_until: Some("2026-06-28".to_string()),
+            sort_order: Some(2),
             updated_at: String::new(),
             updated_by_device: String::new(),
         }
@@ -54,7 +56,24 @@ mod tests {
     fn save_then_list_round_trips() {
         let dir = tempfile::tempdir().unwrap();
         save(dir.path(), sample("ann-1"), "d", "now").unwrap();
-        assert_eq!(list(dir.path()).unwrap()[0].text, sample("ann-1").text);
+        let saved = &list(dir.path()).unwrap()[0];
+        assert_eq!(saved.text, sample("ann-1").text);
+        assert_eq!(saved.topic.as_deref(), Some("VBS"));
+        assert_eq!(saved.sort_order, Some(2));
+    }
+
+    #[test]
+    fn reads_an_entry_saved_before_topics_and_ordering_existed() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("announcements")).unwrap();
+        std::fs::write(
+            dir.path().join("announcements/old.json"),
+            r#"{"id":"old","text":"Old notice","showUntil":"2026-12-31","updatedAt":"","updatedByDevice":""}"#,
+        )
+        .unwrap();
+        let old = &list(dir.path()).unwrap()[0];
+        assert_eq!(old.text, "Old notice");
+        assert_eq!((&old.topic, old.sort_order), (&None, None));
     }
 
     #[test]

@@ -4,18 +4,20 @@
  * punchy/visual for on-screen display, print entries are more detailed and often forward-
  * looking), so this is its own list rather than reusing slide content.
  *
- * Two visibility patterns, both evaluated against a *service's own date* (never wall-clock
- * "today" — see announcementVisibility.ts):
- *   1. Event-dated ("Upcoming"): `eventDate` set — tied to one specific day (or, with
- *      `eventEndDate`, a range). Visible up through that date, gone the day after; the date
- *      itself is the natural stop-showing point, so `showUntil` is optional here.
- *   2. Ongoing/standing (general "Announcements"): no `eventDate` — starts showing on
- *      `showFrom` (if set) and *keeps* showing, unlike pattern 1. Since there's no event date to
- *      infer a stop point from, `showUntil` is required for this pattern (enforced at save time,
- *      not by the type itself, so a single optional field can serve both patterns).
+ * Which printed section an entry belongs to follows from what its line starts with:
+ *   1. "Upcoming" starts with a date: `eventDate` is set — one specific day (or, with
+ *      `eventEndDate`, a range). It drops off by itself once that date has passed.
+ *   2. "Announcements" starts with a `topic`: no `eventDate`, even if the text mentions one. It
+ *      stays on until someone takes it off.
+ *
+ * Everything is evaluated against a *service's own date*, never wall-clock "today" — see
+ * announcementVisibility.ts.
  */
 export interface Announcement {
   id: string
+  /** The bold lead-in of an Announcements entry, e.g. "Women's Book Study". Absent on entries
+   *  saved before topics existed, which simply print without one. */
+  topic?: string
   /** Full body text, operator-typed — same "type the whole thing yourself" convention as
    *  ServiceItem.bulletinNote. */
   text: string
@@ -24,11 +26,13 @@ export interface Announcement {
   /** Free-text time portion (e.g. "4:30pm", "1-6pm") — real bulletins format times too
    *  inconsistently to model structurally, so this is appended as typed. */
   eventTime?: string
-  /** Pattern 2 only: don't display before this date. */
+  /** The first bulletin date this shows on. Unset means it shows straight away. */
   showFrom?: string
-  /** When to stop displaying. Defaults to (eventEndDate ?? eventDate) when unset — see
-   *  announcementVisibility.ts's effectiveStopDate. */
+  /** The last date this shows on. Set by "Take off" (to the day before the bulletin it was taken
+   *  off), so earlier bulletins still reprint as they were. */
   showUntil?: string
+  /** Position within the Announcements section. Upcoming is always in date order instead. */
+  sortOrder?: number
   updatedAt: string
   updatedByDevice: string
 }

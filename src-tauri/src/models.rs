@@ -325,6 +325,8 @@ pub struct Person {
 #[serde(rename_all = "camelCase")]
 pub struct Announcement {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_date: Option<String>,
@@ -336,6 +338,8 @@ pub struct Announcement {
     pub show_from: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub show_until: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_order: Option<i64>,
     pub updated_at: String,
     pub updated_by_device: String,
 }

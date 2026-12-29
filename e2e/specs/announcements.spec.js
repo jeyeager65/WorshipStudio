@@ -12,7 +12,7 @@ describe('Announcements (bulletin)', () => {
     const heading = await $('h1*=Announcements')
     await heading.waitForExist({ timeout: 10000 })
 
-    const addBtn = await $('button*=Add Announcement')
+    const addBtn = await $('.toolbar-actions').$('button*=Add')
     await addBtn.waitForClickable({ timeout: 10000 })
     await addBtn.click()
 
@@ -23,7 +23,8 @@ describe('Announcements (bulletin)', () => {
     await textField.waitForExist({ timeout: 10000 })
     await textField.setValue('E2E test announcement')
 
-    // Defaults to the event-dated pattern, which needs a date before it can save. Native
+    // Defaults to Upcoming, which needs a date before it can save — a future one, since an event
+    // whose date has passed isn't listed. Native
     // <input type="date"> fields don't behave like text inputs under setValue() — WebdriverIO's
     // keystrokes land in whichever date *segment* has focus rather than replacing the whole
     // value (see planning-ahead.spec.js's identical note) — setting .value directly and
@@ -37,21 +38,29 @@ describe('Announcements (bulletin)', () => {
         el.dispatchEvent(new Event('change', { bubbles: true }))
       },
       dateField,
-      '2026-12-25',
+      new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
     )
 
     const saveBtn = await dialog.$('button*=Save')
     await saveBtn.waitForClickable({ timeout: 5000 })
     await saveBtn.click()
 
-    const listedText = await $('p*=E2E test announcement')
+    const listedText = await $('.entry-text*=E2E test announcement')
     await listedText.waitForExist({ timeout: 10000 })
     await expect(listedText).toBeExisting()
 
-    const deleteBtn = await $('button[aria-label="Delete"]')
+    // Off the bulletin first: deleting is only offered there (and inside the edit form).
+    const takeOffBtn = await $('button*=Take off')
+    await takeOffBtn.waitForClickable({ timeout: 10000 })
+    await takeOffBtn.click()
+    // An event with Sundays still to come offers those first.
+    const untilPutBack = await $('.v-list-item*=Until I put it back')
+    await untilPutBack.waitForClickable({ timeout: 5000 })
+    await untilPutBack.click()
+    const deleteBtn = await $('[data-section="taken-off"]').$('button[aria-label="Delete"]')
     await deleteBtn.waitForClickable({ timeout: 10000 })
     await deleteBtn.click()
-    const confirmBtn = await $('button*=Delete')
+    const confirmBtn = await $('.v-dialog').$('button*=Delete')
     await confirmBtn.waitForClickable({ timeout: 5000 })
     await confirmBtn.click()
 

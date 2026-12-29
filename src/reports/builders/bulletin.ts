@@ -1,5 +1,5 @@
 import type { OrderOfWorshipDoc } from '@/utils/orderOfWorship'
-import type { BulletinPage2Doc } from '@/utils/bulletinPage2'
+import type { BulletinPage2Doc, BulletinPage2Line } from '@/utils/bulletinPage2'
 import type {
   DocumentReport,
   ReportBlock,
@@ -60,12 +60,12 @@ function blankLine(): ReportBlock {
   return { kind: 'paragraph', runs: [{ text: ' ', color: BLACK, fontSize: FONT_BODY }] }
 }
 
-/** The date lead-in is bold, the announcement's own text is not — kept as two runs rather than
- *  one so only the date gets the emphasis. */
-function upcomingItemRuns(line: { dateLabel?: string; text: string }): ReportRun[] {
-  if (!line.dateLabel) return [{ text: line.text, color: BLACK, fontSize: FONT_BODY }]
+/** The lead-in (a date or a topic) is bold, the announcement's own text is not — kept as two runs
+ *  rather than one so only the lead-in gets the emphasis. */
+function announcementRuns(line: BulletinPage2Line): ReportRun[] {
+  if (!line.lead) return [{ text: line.text, color: BLACK, fontSize: FONT_BODY }]
   return [
-    { text: `${line.dateLabel}: `, bold: true, color: BLACK, fontSize: FONT_BODY },
+    { text: `${line.lead} – `, bold: true, color: BLACK, fontSize: FONT_BODY },
     { text: line.text, color: BLACK, fontSize: FONT_BODY },
   ]
 }
@@ -87,7 +87,7 @@ function page2Blocks(page2: BulletinPage2Doc): ReportBlock[] {
       heading: 'Upcoming',
       headingFontSize: FONT_SECTION_HEADING,
       headingColor: BLACK,
-      items: page2.upcoming.map(upcomingItemRuns),
+      items: page2.upcoming.map(announcementRuns),
     })
   }
 
@@ -98,9 +98,7 @@ function page2Blocks(page2: BulletinPage2Doc): ReportBlock[] {
       heading: 'Announcements',
       headingFontSize: FONT_SECTION_HEADING,
       headingColor: BLACK,
-      items: page2.general.map((line): ReportRun[] => [
-        { text: line.text, color: BLACK, fontSize: FONT_BODY },
-      ]),
+      items: page2.general.map(announcementRuns),
     })
   }
 

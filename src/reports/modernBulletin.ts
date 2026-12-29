@@ -1,6 +1,6 @@
 import type { Column, Content, ContentTable, TDocumentDefinitions } from 'pdfmake/interfaces'
 import type { OrderOfWorshipDoc, OrderOfWorshipLine } from '@/utils/orderOfWorship'
-import type { BulletinPage2Doc } from '@/utils/bulletinPage2'
+import type { BulletinPage2Doc, BulletinPage2Line } from '@/utils/bulletinPage2'
 import type { ReportBranding } from './types'
 import {
   iconPeople,
@@ -438,6 +438,13 @@ function bulletLine(text: string | Content[]): Content {
   }
 }
 
+function announcementLine(line: BulletinPage2Line): Content {
+  return bulletLine([
+    ...(line.lead ? [{ text: `${line.lead} – `, bold: true, fontSize: 10 }] : []),
+    { text: line.text, fontSize: 10 },
+  ])
+}
+
 // Sits directly beneath each right-column subtitle (UPCOMING/ANNOUNCEMENTS/SERVING SCHEDULE),
 // separating the heading from its own content — same hairline as renderGroup's between-item
 // dividers, just full column width since there's no icon column here to inset past.
@@ -453,12 +460,7 @@ function page2Content(page2: BulletinPage2Doc): Content[] {
     blocks.push(sectionHeading(plainIconCalendar, 'UPCOMING', 8))
     blocks.push(subtitleDivider())
     for (const line of page2.upcoming) {
-      blocks.push(
-        bulletLine([
-          ...(line.dateLabel ? [{ text: `${line.dateLabel}:  `, bold: true, fontSize: 10 }] : []),
-          { text: line.text, fontSize: 10 },
-        ]),
-      )
+      blocks.push(announcementLine(line))
     }
   }
 
@@ -466,7 +468,7 @@ function page2Content(page2: BulletinPage2Doc): Content[] {
     blocks.push(sectionHeading(plainIconAnnounce, 'ANNOUNCEMENTS', hasUpcoming ? 12 : 8))
     blocks.push(subtitleDivider())
     for (const line of page2.general) {
-      blocks.push(bulletLine([{ text: line.text, fontSize: 10 }]))
+      blocks.push(announcementLine(line))
     }
   }
 

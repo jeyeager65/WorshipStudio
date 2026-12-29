@@ -33,7 +33,21 @@ const backTo = computed(() =>
   returnPath(route.query.returnTo, `/service/${route.params.id as string}`),
 )
 const backLabel = computed(() =>
-  backTo.value.includes('/plan') ? 'Back to Planning' : 'Back to Service',
+  backTo.value.startsWith('/announcements')
+    ? 'Back to Announcements'
+    : backTo.value.includes('/plan')
+      ? 'Back to Planning'
+      : 'Back to Service',
+)
+// Carries this page's whole address, including its own way back, so that leaving to edit and
+// returning ends up exactly here. Opened from Announcements, editing just goes back there.
+const editAnnouncementsTo = computed(() =>
+  backTo.value.startsWith('/announcements')
+    ? backTo.value
+    : {
+        path: '/announcements',
+        query: { date: service.value?.date, returnTo: route.fullPath },
+      },
 )
 const servicesStore = useServicesStore()
 const songsStore = useSongsStore()
@@ -118,8 +132,8 @@ const serviceDateLabel = computed(() => {
 })
 const serviceTypeName = computed(
   () =>
-    serviceTypesStore.serviceTypes.find((type) => type.id === service.value?.serviceTypeId)
-      ?.name ?? '',
+    serviceTypesStore.serviceTypes.find((type) => type.id === service.value?.serviceTypeId)?.name ??
+    '',
 )
 
 // This page has no static router meta.title (see App.vue's pageTitle) since its content is
@@ -377,13 +391,22 @@ async function copyBulletin() {
         <div>
           <h2>{{ bulletinPage2.title }}</h2>
         </div>
+        <v-btn
+          v-if="settingsStore.librarySettings?.bulletin.page2.announcements.enabled"
+          variant="text"
+          size="small"
+          prepend-icon="mdi-pencil-outline"
+          :to="editAnnouncementsTo"
+        >
+          Edit Announcements
+        </v-btn>
       </div>
 
       <div v-if="bulletinPage2.upcoming.length" class="page2-block">
         <h3>Upcoming</h3>
         <ul class="page2-list">
           <li v-for="(line, index) in bulletinPage2.upcoming" :key="index">
-            <strong v-if="line.dateLabel">{{ line.dateLabel }}: </strong>{{ line.text }}
+            <strong v-if="line.lead">{{ line.lead }} – </strong>{{ line.text }}
           </li>
         </ul>
       </div>
@@ -391,7 +414,9 @@ async function copyBulletin() {
       <div v-if="bulletinPage2.general.length" class="page2-block">
         <h3>Announcements</h3>
         <ul class="page2-list">
-          <li v-for="(line, index) in bulletinPage2.general" :key="index">{{ line.text }}</li>
+          <li v-for="(line, index) in bulletinPage2.general" :key="index">
+            <strong v-if="line.lead">{{ line.lead }} – </strong>{{ line.text }}
+          </li>
         </ul>
       </div>
 

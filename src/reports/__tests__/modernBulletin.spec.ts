@@ -66,8 +66,8 @@ const doc: OrderOfWorshipDoc = {
 
 const page2: BulletinPage2Doc = {
   title: 'Announcements',
-  upcoming: [{ dateLabel: 'Aug 9', text: 'Church picnic' }],
-  general: [{ text: 'Nursery volunteers needed' }],
+  upcoming: [{ lead: 'Aug 9', text: 'Church picnic' }],
+  general: [{ lead: 'Nursery', text: 'volunteers needed' }],
   servingSchedule: {
     headers: ['Role', 'This Week', 'Next Week'],
     rows: [
