@@ -14,7 +14,7 @@ import {
   SLOW_CLICK_POST_MS,
   TYPE_CHAR_MS,
 } from './timing.mjs'
-import { glideCursorTo, screenCenterOf, stopCursorHelper } from './cursor.js'
+import { glideCursorTo, mouseButton, screenCenterOf, stopCursorHelper } from './cursor.js'
 
 // Everything a topic's *.record.js needs to drive the app on camera: pin the window, start and
 // stop the capture, move the pointer like a person would, and — the part mux.mjs depends on —
@@ -96,6 +96,26 @@ export async function hover(elementOrSelector, { moveMs = SLOW_CLICK_MOVE_MS } =
   return el
 }
 
+// Drags `from` up or down onto `to`, for a sortable list. Those lists use the browser's native
+// drag and drop, which WebDriver's pointer doesn't start, so this one uses the real mouse button.
+export async function humanDrag(from, to) {
+  await pointAt(from, SLOW_CLICK_MOVE_MS)
+  const start = await screenCenterOf(from)
+  const end = await screenCenterOf(to)
+  await browser.pause(SLOW_CLICK_SETTLE_MS)
+  await mouseButton('down')
+  try {
+    await browser.pause(250)
+    // A nudge first: the browser only starts a drag once the pressed mouse has moved a little.
+    await glideCursorTo(start.x, start.y + Math.sign(end.y - start.y) * 10, 200)
+    await glideCursorTo(end.x, end.y, 1300)
+    await browser.pause(500)
+  } finally {
+    await mouseButton('up')
+  }
+  await browser.pause(SLOW_CLICK_POST_MS)
+}
+
 // Types one character at a time so the text visibly appears, rather than setValue's instant
 // paste. Clicks the field first so the caret is where the viewer expects it; `replace` selects
 // what's already there first, the way a person retypes a default like "New Part".
@@ -171,7 +191,7 @@ export function parkPresentationWindow({ x = 1920, y = 0 } = {}) {
 
 // Finds the first visible top-level window whose title contains `include` (and not `exclude`)
 // and puts its *visible* frame at exactly (x, y, width, height) in physical pixels.
-function placeWindow({ include, exclude, x, y, width, height, focus }) {
+export function placeWindow({ include, exclude, x, y, width, height, focus }) {
   const quote = (text) => `'${String(text).replace(/'/g, "''")}'`
   const script = `
 Add-Type @"
@@ -236,13 +256,20 @@ if (${focus ? '$true' : '$false'}) { [WsVideoWin32]::SetForegroundWindow($target
  * finishes the capture and writes marks.json beside it.
  */
 export async function startRecording(topic) {
+  // record.mjs --rehearse: every step for real, but barely stopping for the narration, which
+  // needn't exist yet.
+  const rehearsing = Boolean(process.env.VIDEO_REHEARSE)
+  const lineMs = (beat) => (rehearsing ? 700 : (beat.durationSeconds + BUFFER_SECONDS) * 1000)
   const outDir = topicOutDir(topic)
   const narrationDir = path.join(outDir, 'narration')
   const timingsPath = path.join(narrationDir, 'timings.json')
-  if (!fs.existsSync(timingsPath)) {
+  if (!rehearsing && !fs.existsSync(timingsPath)) {
     throw new Error(`${timingsPath} is missing — generate the narration first (video/record.mjs does).`)
   }
-  const timings = JSON.parse(fs.readFileSync(timingsPath, 'utf-8'))
+  const scriptPath = path.join(videoRoot, 'topics', topic, 'script.json')
+  const timings = rehearsing
+    ? Object.fromEntries(JSON.parse(fs.readFileSync(scriptPath, 'utf-8')).map((line) => [line.id, line]))
+    : JSON.parse(fs.readFileSync(timingsPath, 'utf-8'))
 
   pinWindowToTopLeft()
   // Start the cursor somewhere neutral inside the frame, rather than wherever the operator's
@@ -320,7 +347,7 @@ export async function startRecording(topic) {
     const beat = timings[id]
     if (!beat) throw new Error(`No narration timing for "${id}" — is it in ${topic}/script.json?`)
     marks.push({ id, startMs: Date.now() - captureStartedAt })
-    await browser.pause(Math.round((beat.durationSeconds + BUFFER_SECONDS) * 1000))
+    await browser.pause(Math.round(lineMs(beat)))
   }
 
   // For a line that should run *while* something happens on screen (typing a title as the
@@ -333,7 +360,7 @@ export async function startRecording(topic) {
     marks.push({ id, startMs: startedAt - captureStartedAt })
     return {
       async waitFor() {
-        const remaining = startedAt + (beat.durationSeconds + BUFFER_SECONDS) * 1000 - Date.now()
+        const remaining = startedAt + lineMs(beat) - Date.now()
         if (remaining > 0) await browser.pause(Math.round(remaining))
       },
     }

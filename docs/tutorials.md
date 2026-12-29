@@ -34,5 +34,7 @@ In viewing order:
    a phone as a remote. See also [Presenting](/presenting).
 5. **Setting Up Another Computer** — join a second computer to your church's synced library. See
    also [Sync](/sync).
+6. **Bulletin Announcements** — add an event, hold one back until a later Sunday, and print the
+   finished bulletin. See also [Announcements](/announcements) and [Bulletin](/bulletin).
 
 Captions are included on every video; turn them on with the **CC** button in the player.

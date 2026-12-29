@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process'
 //
 // One long-lived PowerShell process does the animating: starting PowerShell and compiling the
 // Win32 bindings takes about a second, far too slow to pay per move. Node writes
-// "x y durationMs" lines to it and waits for "ok".
+// "x y durationMs" lines to it (or "down" / "up", for a drag) and waits for "ok".
 
 const SCRIPT = `
 Add-Type @"
@@ -23,11 +23,18 @@ public class WsCursor {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
   [DllImport("user32.dll")] public static extern bool GetCursorPos(out WsCursorPoint p);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
 }
 "@
 [WsCursor]::SetProcessDPIAware() | Out-Null
 [Console]::Out.WriteLine("ready")
 while ($null -ne ($line = [Console]::In.ReadLine())) {
+  if ($line -eq 'down' -or $line -eq 'up') {
+    $flag = if ($line -eq 'down') { 2 } else { 4 }
+    [WsCursor]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero)
+    [Console]::Out.WriteLine("ok")
+    continue
+  }
   $parts = $line.Split(' ')
   $tx = [int]$parts[0]; $ty = [int]$parts[1]; $ms = [int]$parts[2]
   $p = New-Object WsCursorPoint
@@ -76,11 +83,21 @@ function nextLine(h) {
 
 /** Glides the OS cursor to physical screen pixel (x, y) over `durationMs`. */
 export async function glideCursorTo(x, y, durationMs) {
+  await send(`${Math.round(x)} ${Math.round(y)} ${Math.max(0, Math.round(durationMs))}`)
+}
+
+/** Presses or releases the real left mouse button where the cursor is ("down" / "up"). Only for
+ *  drags: ordinary clicks go through WebDriver, which can't miss the window. */
+export async function mouseButton(direction) {
+  await send(direction)
+}
+
+async function send(line) {
   if (process.platform !== 'win32') return
   if (!helper) helper = startHelper()
   await helper.ready
   const done = nextLine(helper)
-  helper.child.stdin.write(`${Math.round(x)} ${Math.round(y)} ${Math.max(0, Math.round(durationMs))}\n`)
+  helper.child.stdin.write(`${line}\n`)
   await done
 }
 

@@ -92,6 +92,8 @@ for (const { id, text } of script) {
   }
 
   timings[id] = { text, durationSeconds }
+  // After every line, not just at the end, so a run that fails part-way resumes from here.
+  fs.writeFileSync(timingsPath, JSON.stringify({ ...previous, ...timings }, null, 2))
 }
 
 fs.writeFileSync(timingsPath, JSON.stringify(timings, null, 2))

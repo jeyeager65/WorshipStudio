@@ -44,6 +44,7 @@ npm run build:app                    # only needed after app code changes
 npm run record:videos                # lists the topics
 npm run record:videos -- overview    # one topic; or several; or "all"
 npm run record:videos -- overview --mux-only   # re-mux an existing capture, no app run
+npm run record:videos -- overview --rehearse   # walk the steps quickly first, no video made
 ```
 
 Needs `ffmpeg`/`ffprobe` on PATH and `pip install edge-tts`. Each topic narrates, drives the app

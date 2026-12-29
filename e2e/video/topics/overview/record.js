@@ -36,8 +36,9 @@ recordTopic('Overview', {
     }
 
     await humanClick(servicesNav)
-    // The first card can be a midweek service with nothing in it; Sunday Worship is filled in.
-    await slowHumanClick(await $('.service-card*=Sunday Worship'))
+    // The first card can be a midweek service with nothing in it, so pick the coming Sunday by its
+    // sermon. Not by service type: on the first Sunday of a month it's a Sunday Communion.
+    await slowHumanClick(await $('.service-card*=The Good Shepherd'))
     await say('15-open-service')
 
     // Selecting an item only lists its slides; the preview fills in once a slide is clicked. A

@@ -6,4 +6,5 @@ export const SERIES = [
   { topic: 'adding-songs', title: 'Adding a Song' },
   { topic: 'presenting-live', title: 'Presenting on Sunday' },
   { topic: 'sync-new-computer', title: 'Setting Up Another Computer' },
+  { topic: 'announcements', title: 'Bulletin Announcements' },
 ]

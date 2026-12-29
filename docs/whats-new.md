@@ -37,6 +37,9 @@ and blank slide settings.
 - **A blank slide between items.** Turn it on in [Settings → Presenting](/settings) and the words clear
   when an item ends, leaving the background up until you press Next again. It's off to start with. See
   [Presenting](/presenting#a-blank-between-items).
+- **Video tutorials.** Six short, narrated walkthroughs cover a quick tour, building a service,
+  adding a song, presenting on Sunday, setting up another computer and bulletin announcements. Find
+  them under [Video Tutorials](/tutorials) in Help.
 
 **Improved**
 

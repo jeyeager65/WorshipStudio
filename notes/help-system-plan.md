@@ -14,7 +14,7 @@ public GitHub Pages landing page (dark-mode logo, link to the web demo nested at
 `notes/release-process.md`'s "GitHub Pages site structure". Every topic page now has real content
 and real screenshots (captured via the `e2e/docs-screenshots/capture.js` pipeline), including a
 Sync page added after this doc's original topic list below. The tutorial video series is
-scripted in `e2e/video/` — five topics for new volunteers, see "Tutorial series" below.
+scripted in `e2e/video/` — six topics for new volunteers, see "Tutorial series" below.
 
 ## Goal
 
@@ -291,6 +291,7 @@ a January rollout rather than one video per help page:
 | `adding-songs` | New Song, details, lyric blocks, default arrangement |
 | `presenting-live` | Readiness check, choosing the audience display, transport bar, Blank/Background Only, looking ahead while live, pairing a phone remote |
 | `sync-new-computer` | Setup wizard's "Join an existing library" path, and where the folder lives in Settings |
+| `announcements` | Adding an event, holding one back, taking one off, reordering, looking ahead, and the Modern PDF |
 
 Each topic is a `script.json` (one narration line per step) and a `record.js` that drives the
 app with `say(id)` / `sayDuring(id)` between actions. `node video/record.mjs <topic|all>` (or
@@ -312,7 +313,9 @@ region. `presenting-live` moves the audience window just right of the 1920x1080 
 1920 physical pixels there; with a second monitor the presentation goes to it, as at church.
 
 **Native dialogs** (Choose Folder, Choose Files) can't be driven by WebDriver, so videos point
-at those buttons with `hover()` and say what they do rather than pressing them.
+at those buttons with `hover()` and say what they do rather than pressing them. Open PDF is the
+exception: `lib/pdfWindow.js` skips its save dialog and shows the app's own PDF in a bare Edge
+window, so the operator's browser never appears.
 
 ### Open items for the video pipeline
 
@@ -320,7 +323,7 @@ at those buttons with `hover()` and say what they do rather than pressing them.
   orchestration script as a plain CLI subprocess — kept as the project's only Python
   dependency, not a broader Python tool chain. Revisit only if `edge-tts` itself becomes a
   problem.
-- Topic list: decided for 1.0 as the five volunteer essentials above. More topics (one per
+- Topic list: decided for 1.0 as the volunteer essentials above. More topics (one per
   help page) can follow the same pattern if those prove useful.
 - Decide the buffer length between narration end and next action for the full series (the
   POC uses a fixed ~800ms as a starting point, not yet validated by ear).
