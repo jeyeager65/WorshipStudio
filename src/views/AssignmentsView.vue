@@ -118,8 +118,8 @@ const serviceDateLabel = computed(() => {
 })
 const serviceTypeName = computed(
   () =>
-    serviceTypesStore.serviceTypes.find((type) => type.id === service.value?.serviceTypeId)
-      ?.name ?? '',
+    serviceTypesStore.serviceTypes.find((type) => type.id === service.value?.serviceTypeId)?.name ??
+    '',
 )
 // This page has no static router meta.title (see App.vue's pageTitle) since its content is
 // per-service — kept in sync here instead of only set once at mount, so renaming things
@@ -270,7 +270,10 @@ function onAddRole(roleId: string | null) {
 // sermon's Preacher) are never touched, template or no template.
 const resetDialogOpen = ref(false)
 const resetTemplate = computed(() =>
-  defaultServiceTemplate(serviceTemplatesStore.serviceTemplates, service.value?.serviceTypeId ?? ''),
+  defaultServiceTemplate(
+    serviceTemplatesStore.serviceTemplates,
+    service.value?.serviceTypeId ?? '',
+  ),
 )
 const resetPlan = computed(() => {
   if (!service.value || !resetTemplate.value) return null
@@ -639,7 +642,7 @@ async function copyEmailDraft() {
           >
             Share Assignments
           </v-btn>
-          <p class="settings-note">Roles are managed in Settings → Roles</p>
+          <p class="settings-note">Roles are managed on the Roles page</p>
         </section>
 
         <section class="sidebar-panel">
@@ -679,8 +682,8 @@ async function copyEmailDraft() {
         <v-card-text>
           <template v-if="!resetTemplate">
             <p class="text-medium-emphasis">
-              No service template found for "{{ serviceTypeName }}". Add one in Settings → Service
-              Templates first.
+              No service template found for "{{ serviceTypeName }}". Add one on the Templates page
+              first.
             </p>
           </template>
           <template v-else-if="resetAdditions.length === 0 && resetRemovals.length === 0">
