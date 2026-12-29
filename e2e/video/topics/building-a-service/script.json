@@ -1,0 +1,17 @@
+[
+  { "id": "01-intro", "text": "Let's build next Sunday's service, from an empty date to an order of worship that's ready to present." },
+  { "id": "02-create", "text": "Start from the Services page, and choose Create Service." },
+  { "id": "03-details", "text": "Pick the date and the kind of service. A service template gives you your usual order of worship, so you're never starting from a blank page." },
+  { "id": "04-sermon", "text": "If you already know the sermon title, add it now. It can always be filled in later." },
+  { "id": "05-open", "text": "Create and Open takes you straight into the service." },
+  { "id": "06-order", "text": "On the left is the order of worship the template laid out. Items in italics are open slots, waiting for this week's songs and readings." },
+  { "id": "07-fill-scripture", "text": "Select a slot and choose Fill In This Slot. For a reading, just type the reference — the text is looked up for you." },
+  { "id": "08-scripture-added", "text": "The passage takes the slot's place, already split into slides." },
+  { "id": "09-fill-song", "text": "Song slots work the same way. Search your song library, and pick the song." },
+  { "id": "10-song-added", "text": "The song comes in with its usual arrangement, and the preview on the right shows exactly what the congregation will see." },
+  { "id": "11-second-song", "text": "Fill in the rest the same way. Anything left unfilled will be flagged before you present, so nothing slips through." },
+  { "id": "12-save", "text": "When you're done, press Save. The service is stored in your shared library, so everyone on your team sees it." },
+  { "id": "13-assignments", "text": "Assignments shows who's serving this week, and warns you if someone's double-booked or away." },
+  { "id": "14-bulletin", "text": "And the bulletin is built from the very same service — ready to print or copy into an email." },
+  { "id": "15-outro", "text": "That's a service planned, start to finish. Next, see how to add a new song to your library." }
+]

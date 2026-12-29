@@ -3,6 +3,9 @@
 The first time you launch Worship Studio, a setup wizard walks you through everything needed
 before you plan your first service. You can skip any step and finish it later from Settings.
 
+Prefer to watch? The [Video Tutorials](/tutorials) walk through the essentials in a few minutes
+each.
+
 ![Setup wizard's welcome step](/screenshots/getting-started.webp)
 
 ## First question: new library, or joining one?
