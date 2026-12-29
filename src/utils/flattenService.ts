@@ -108,36 +108,44 @@ export interface FlatSlide {
    *  can render as a distinct chip instead of plain inline text. Undefined for a reference-only
    *  scripture slide and every other slide type. */
   verseSegments?: ScriptureTextSegment[]
-  /** A stop between two items showing only a background (see withBlanksBetweenItems). It belongs
-   *  to the item before it, so itemIndex/itemId/itemLabel are that item's. */
-  blank?: boolean
+  /** A stop showing only a background (see withBlanks): 'after' an item, or 'before' the first one.
+   *  itemIndex/itemId/itemLabel are that item's. */
+  blank?: 'before' | 'after'
 }
 
 /** Key suffix of the blank after an item, "<itemId>:blank". */
 export const BLANK_KEY_SUFFIX = ':blank'
+/** Key of the blank a service opens on. Not tied to the first item, so adding or moving an opening
+ *  item while it's up leaves it up, rather than losing the place or putting words on screen. */
+export const OPENING_BLANK_KEY = 'opening-blank'
 
 /**
- * Puts a blank stop between each pair of items, for LibrarySettings.blankBetweenItems — worked out
- * here rather than stored, so a service itself never changes. Items with no slides of their own (a
- * bulletin note) don't get a second one. None next to an external app: that app's window covers
- * the audience display, and its hand-off is a press of its own already.
+ * Puts a blank stop before the first item and after each one, for LibrarySettings.blankBetweenItems — worked out here rather
+ * than stored, so a service itself never changes. The one at the start means presenting can begin
+ * before the service does; the one at the end takes the last words down. Items with no slides of
+ * their own (a bulletin note) don't get a second one. None next to an external app: that app's
+ * window covers the audience display, and its hand-off is a press of its own already.
  */
-export function withBlanksBetweenItems(slides: FlatSlide[]): FlatSlide[] {
-  return slides.flatMap((slide, index) => {
-    const next = slides[index + 1]
-    if (!next || next.itemIndex === slide.itemIndex) return [slide]
-    if (slide.externalApp || next.externalApp) return [slide]
-    const blank: FlatSlide = {
-      key: `${slide.itemId}${BLANK_KEY_SUFFIX}`,
-      itemIndex: slide.itemIndex,
-      itemId: slide.itemId,
-      itemLabel: slide.itemLabel,
-      subLabel: 'Blank',
-      text: '',
-      blank: true,
-    }
-    return [slide, blank]
+export function withBlanks(slides: FlatSlide[]): FlatSlide[] {
+  const blankFor = (slide: FlatSlide, blank: 'before' | 'after'): FlatSlide => ({
+    key: blank === 'before' ? OPENING_BLANK_KEY : `${slide.itemId}${BLANK_KEY_SUFFIX}`,
+    itemIndex: slide.itemIndex,
+    itemId: slide.itemId,
+    itemLabel: slide.itemLabel,
+    subLabel: 'Blank',
+    text: '',
+    blank,
   })
+  const first = slides[0]
+  const opening = first && !first.externalApp ? [blankFor(first, 'before')] : []
+  return opening.concat(
+    slides.flatMap((slide, index) => {
+      const next = slides[index + 1]
+      if (next?.itemIndex === slide.itemIndex) return [slide]
+      if (slide.externalApp || next?.externalApp) return [slide]
+      return [slide, blankFor(slide, 'after')]
+    }),
+  )
 }
 
 // Presentation footer for a song block: the song's own reference material (its first hymnal/

@@ -62,7 +62,11 @@ and Next again when the next thing starts.**
 - Clicking an item or one of its slides still goes straight there.
 - Lines that only print in the bulletin don't add a blank of their own, so one blank covers a song,
   a prayer and the wait for the reading.
-- There's no blank before the first item, after the last, or next to an external app.
+- The service opens on a blank, so you can start presenting early and press Next when the first item
+  begins.
+- It ends on one too, so the last words don't stay up. To leave a closing slide on screen, don't
+  press Next after it.
+- There's no blank next to an external app.
 - After a video or a full-screen image, the blank shows the background of the nearest slide that has
   one.
 
@@ -111,6 +115,19 @@ what's coming, fix a typo three items ahead. The presentation stays exactly wher
 When you press Previous or Next again, the selection snaps back to whatever is live. So there's
 no "getting lost" — moving the presentation is also how you get back to it.
 
+## Moving around in a sermon
+
+Next takes a sermon's passages and points in order. When the preacher goes back to one, or skips
+ahead, you can go straight there:
+
+1. Press <kbd>Shift</kbd>+<kbd>↑</kbd> or <kbd>Shift</kbd>+<kbd>↓</kbd> until the one you want is
+   outlined in blue. What's on screen doesn't change.
+2. Press <kbd>Enter</kbd> to show it from its first page.
+
+Next then carries on from there. With a mouse, click a passage to open it, then click one of its
+pages to show it. The passage on screen opens and scrolls into view as you go, unless you're editing
+another one.
+
 ## Previews
 
 Three thumbnails show the **previous**, **current**, and **next** slide, rendered by the same code
@@ -158,6 +175,8 @@ Beyond the transport keys above:
 | Key | What it does |
 | --- | --- |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Select the previous/next item in the order of service (without changing what's live) |
+| <kbd>Enter</kbd> | Show the selected item, starting at its first slide. Does nothing if it's already on screen |
+| <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | In a sermon, pick the previous/next passage or point. <kbd>Enter</kbd> shows it |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo |
 | <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo |

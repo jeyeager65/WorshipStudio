@@ -79,6 +79,9 @@ recordTopic('Presenting live', {
 
     await $('.presenting-badge').waitForExist({ timeout: 15000 })
     if (screenCount() < 2) parkPresentationWindow()
+    // Presenting opens on a blank, where no item is marked live yet.
+    await humanClick(NEXT)
+    await $('.service-item-live-badge').waitForExist({ timeout: 10000 })
     await hover('.service-item-live-badge')
     await say('06-live')
 

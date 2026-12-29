@@ -17,7 +17,7 @@ const { librarySettings } = storeToRefs(useSettingsStore())
         <strong>Add a blank slide between service items</strong>
         <p>
           Next clears the words when an item ends and keeps the background up. Pressing it again
-          starts the next item.
+          starts the next item. The service opens and ends on a blank too.
         </p>
       </div>
       <v-switch

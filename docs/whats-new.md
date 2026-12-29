@@ -35,8 +35,12 @@ and blank slide settings back to how they started.
 - **Longer scripture references.** Skip verses, take in whole chapters, or read from several chapters
   of a book, as in "John 3:16-17; 4; 5:3". The slide names the part being read.
 - **A blank slide between items.** The words now clear when an item ends, leaving the background up
-  until you press Next again. If you'd rather go straight to the next item, turn it off in
-  [Settings → Presenting](/settings). See [Presenting](/presenting#a-blank-between-items).
+  until you press Next again. The service opens and ends on one too. If you'd rather go straight to
+  the next item, turn it off in [Settings → Presenting](/settings). See
+  [Presenting](/presenting#a-blank-between-items).
+- **Jump to an item from the keyboard.** Pick it with the up and down arrows, then press Enter to put
+  it on screen. In a sermon, [Shift with the arrows](/presenting#moving-around-in-a-sermon) picks a
+  passage or point.
 - **See a song's slides while you edit it.** The [song editor](/songs#see-how-the-slides-break) shows
   how each verse will look on screen as you type. It also points out a long line that's making a
   whole verse small, so you can split it. **Edit Song** in a service takes you straight there and

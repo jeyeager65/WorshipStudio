@@ -8,6 +8,7 @@ import { resolvePresentationTheme } from '@/utils/presentationTheme'
 import { logger } from '@/utils/logger'
 import { operatorSlideLabel, pageReference } from '@/utils/slideLabel'
 import { BLANK_KEY_SUFFIX, type FlatSlide } from '@/utils/flattenService'
+import { useSermonPick } from './useSermonPick'
 import type { Service } from '@/models/service'
 import type { MediaItem, SlideLibraryItem } from '@/models/library'
 import type { ServiceReadinessResult } from '@/utils/serviceReadiness'
@@ -128,6 +129,9 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
     return index >= 0 && index < flatSlides.value.length ? flatSlides.value[index] : undefined
   })
 
+  const { picked, pickedSermonEntry, pickedIsCurrent, pickSermonEntry, stepSermonPick } =
+    useSermonPick({ flatSlides, selectedItemIndex, positionIndex })
+
   function describeSlide(index: number): string {
     const slide = flatSlides.value[index]
     if (slide) return operatorSlideLabel(slide)
@@ -154,7 +158,10 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
     if (!target) return { label: edge, newItem: false }
     if (target.blank) return { label: 'Blank', newItem: false }
     const live = flatSlides.value[positionIndex.value]
-    if (target.itemIndex !== live?.itemIndex) return { label: target.itemLabel, newItem: true }
+    // From the opening blank too, though it counts as part of the first item.
+    if (target.itemIndex !== live?.itemIndex || live.blank === 'before') {
+      return { label: target.itemLabel, newItem: true }
+    }
     // A scripture page: its own chapter and verses, the book only where there's room — unless
     // it's a different passage within the same sermon, where "3:16" alone wouldn't say which.
     const reference = pageReference(target)
@@ -174,6 +181,7 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
 
   function goLive(index: number) {
     isBlankScreen.value = false
+    pickSermonEntry(undefined)
     // Moving live makes any return to a video a deliberate one, so it comes back paused — even
     // one Blank Screen or Background Only had taken down mid-play.
     for (const place of videoPlaces.values()) place.resumePlaying = false
@@ -781,6 +789,33 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
     return firstLine ? `"${firstLine}"` : ''
   })
 
+  /** Enter: puts the selected item on screen from its first slide. The deliberate counterpart to
+   *  the up/down arrows, which only select. Does nothing for an item already on screen, so a stray
+   *  press can't restart it, or one with no slides. In a sermon, a picked passage or point (see
+   *  useSermonPick) is shown instead, by the same rules. */
+  function showSelectedItem() {
+    const itemIndex = selectedItemIndex.value
+    if (picked.value && !pickedIsCurrent.value) {
+      goLive(picked.value.flatIndex)
+      return
+    }
+    pickSermonEntry(undefined)
+    if (isBlankScreen.value && flatSlides.value[positionIndex.value]?.itemIndex === itemIndex) {
+      // Hidden partway through: bring that slide back rather than starting the item over.
+      toggleBlankScreen()
+      return
+    }
+    if (liveSlide.value && !liveSlide.value.blank && liveSlide.value.itemIndex === itemIndex) return
+    const first = flatSlides.value.findIndex((s) => s.itemIndex === itemIndex && !s.blank)
+    if (first >= 0) goLive(first)
+  }
+  // A button clicked earlier (Next, say) keeps focus, and would take the Enter that follows picking
+  // an item with the arrows.
+  function releaseFocusedButton() {
+    const focused = document.activeElement
+    if (focused instanceof HTMLButtonElement && !focused.closest('.v-overlay')) focused.blur()
+  }
+
   function onKeydown(event: KeyboardEvent) {
     const target = event.target as HTMLElement
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable) return
@@ -798,14 +833,37 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
     switch (event.key) {
       case 'ArrowUp':
         event.preventDefault()
+        releaseFocusedButton()
+        if (event.shiftKey) {
+          stepSermonPick(-1)
+          break
+        }
         selectedItemIndex.value = Math.max(0, selectedItemIndex.value - 1)
         break
       case 'ArrowDown':
         event.preventDefault()
+        releaseFocusedButton()
+        if (event.shiftKey) {
+          stepSermonPick(1)
+          break
+        }
         selectedItemIndex.value = Math.min(
           service.value.items.length - 1,
           selectedItemIndex.value + 1,
         )
+        break
+      case 'Enter':
+        // Left alone wherever Enter already means something: a focused control, a dialog or menu.
+        if (event.defaultPrevented || event.repeat) break
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) break
+        if (
+          target instanceof Element &&
+          target.closest('button, a, summary, [role], [tabindex], .v-overlay')
+        ) {
+          break
+        }
+        event.preventDefault()
+        showSelectedItem()
         break
       case 'ArrowLeft':
         event.preventDefault()
@@ -959,6 +1017,9 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
     previousDestination,
     nextDestination,
     goLive,
+    pickedSermonEntry,
+    pickedIsCurrent,
+    pickSermonEntry,
     next,
     previous,
     toggleBlankScreen,

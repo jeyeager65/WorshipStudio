@@ -116,7 +116,9 @@ describe('Remote Control — select a today service, live slide picker, 409 whil
     )
 
     async function pairCookie(token) {
-      const res = await fetch(`http://127.0.0.1:${PORT}/pair?token=${token}`, { redirect: 'manual' })
+      const res = await fetch(`http://127.0.0.1:${PORT}/pair?token=${token}`, {
+        redirect: 'manual',
+      })
       return res.headers.get('set-cookie').split(';')[0]
     }
 
@@ -221,16 +223,19 @@ describe('Remote Control — select a today service, live slide picker, 409 whil
       })
       const state = await stateRes.json()
       expect(state.isPresenting).toBe(true)
-      expect(state.slides).toHaveLength(2)
-      expect(state.slides[0].label).toContain('Verse 1')
-      expect(state.slides[1].label).toContain('Chorus')
+      // Presenting opens on a blank, and the song has one after it (blankBetweenItems, on by default).
+      expect(state.slides).toHaveLength(4)
+      expect(state.slides[0].label).toContain('Blank before')
+      expect(state.slides[1].label).toContain('Verse 1')
+      expect(state.slides[2].label).toContain('Chorus')
+      expect(state.slides[3].label).toContain('Blank after')
 
       // The live slide picker: jump straight to the second block via `goto`, previously
       // unreachable dead code from the phone's side until this UI existed.
       const gotoRes = await fetch(`http://127.0.0.1:${PORT}/api/action`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: fullControlCookie },
-        body: JSON.stringify({ action: 'goto', index: 1 }),
+        body: JSON.stringify({ action: 'goto', index: 2 }),
       })
       expect(gotoRes.status).toBe(200)
 
