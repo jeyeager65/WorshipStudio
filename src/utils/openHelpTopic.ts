@@ -1,4 +1,7 @@
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { getAdapter } from '@/adapters'
+
+const ONLINE_WHATS_NEW = 'https://jeyeager65.github.io/WorshipStudio/whats-new.html'
 
 /**
  * Opens the help site at one topic slug — the same slugs `router/index.ts` uses for
@@ -27,4 +30,22 @@ export function openHelpTopic(topic: string): void {
   // reaches it in a new tab; under a plain local `pnpm dev` there is no sibling help build and
   // this 404s — the same accepted gap as the help site's own "Try the Web Demo" link.
   window.open(`../${slug}.html${anchor ? `#${anchor}` : ''}`, '_blank', 'noopener')
+}
+
+/**
+ * What's New for an update being offered. The help bundled with the desktop app stops at the
+ * version already installed, so it can't describe the one on offer; the online page can, and
+ * having found an update means the computer is online. The bundled page is only the fallback.
+ */
+export async function openUpdateWhatsNew(): Promise<void> {
+  if (getAdapter().kind !== 'tauri') {
+    openHelpTopic('whats-new')
+    return
+  }
+  try {
+    await openUrl(ONLINE_WHATS_NEW)
+  } catch (error) {
+    console.error("Failed to open the online What's New page:", error)
+    openHelpTopic('whats-new')
+  }
 }

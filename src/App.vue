@@ -12,7 +12,7 @@ import SplashScreen from '@/components/SplashScreen.vue'
 import PresentationView from '@/views/PresentationView.vue'
 import IdentifyView from '@/views/IdentifyView.vue'
 import { getAdapter } from '@/adapters'
-import { openHelpTopic } from '@/utils/openHelpTopic'
+import { openHelpTopic, openUpdateWhatsNew } from '@/utils/openHelpTopic'
 import { consumeDemoReset } from '@/utils/demoReset'
 import { useLiveSessionStore } from '@/stores/liveSession'
 import { useUnsavedChangesStore } from '@/stores/unsavedChanges'
@@ -954,7 +954,7 @@ onUnmounted(() => {
            name a number the What's New page already states at the top of its newest entry. -->
       A new version of Worship Studio is available.
       <template #actions>
-        <v-btn variant="text" @click="openHelpTopic('whats-new')">What's New</v-btn>
+        <v-btn variant="text" @click="openUpdateWhatsNew">What's New</v-btn>
         <v-btn variant="text" @click="pwaUpdate.applyUpdate">Update Now</v-btn>
       </template>
     </v-snackbar>
@@ -979,8 +979,8 @@ onUnmounted(() => {
       <template #actions>
         <!-- Naming the version is only half of it: knowing whether an update is worth restarting
              for needs to know what changed, and this is the one place most people will ever be
-             asked. The page is bundled with the app, so it opens offline. -->
-        <v-btn variant="text" @click="openHelpTopic('whats-new')">What's New</v-btn>
+             asked. The online page, because the bundled one stops at the installed version. -->
+        <v-btn variant="text" @click="openUpdateWhatsNew">What's New</v-btn>
         <v-btn variant="text" :loading="tauriUpdate.applying" @click="tauriUpdate.applyUpdate">
           Update Now
         </v-btn>

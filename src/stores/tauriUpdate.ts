@@ -20,8 +20,7 @@ export const useTauriUpdateStore = defineStore('tauriUpdate', () => {
   // Deliberately not `Update.body` alongside it. That is the GitHub release body, which opens
   // with the code-signing certificate explanation and continues into an auto-generated commit
   // list — accurate, and not what someone deciding whether to restart wants to read. The version
-  // plus a link to the curated What's New page is the better answer, and the page is bundled with
-  // the app so it works offline.
+  // plus a link to the curated What's New page (openUpdateWhatsNew) is the better answer.
   const availableVersion = ref<string>()
   const checking = ref(false)
   const applying = ref(false)
