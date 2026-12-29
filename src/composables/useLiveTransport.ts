@@ -7,7 +7,7 @@ import { presentationTextEffect } from '@/utils/presentationTextEffect'
 import { resolvePresentationTheme } from '@/utils/presentationTheme'
 import { logger } from '@/utils/logger'
 import { operatorSlideLabel, pageReference } from '@/utils/slideLabel'
-import type { FlatSlide } from '@/utils/flattenService'
+import { BLANK_KEY_SUFFIX, type FlatSlide } from '@/utils/flattenService'
 import type { Service } from '@/models/service'
 import type { MediaItem, SlideLibraryItem } from '@/models/library'
 import type { ServiceReadinessResult } from '@/utils/serviceReadiness'
@@ -105,14 +105,23 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
    *  presenting — see the liveVideoMediaId watch. */
   const videoPlaces = new Map<string, { currentTime: number; resumePlaying: boolean }>()
 
-  /** Always re-derived from the current `flatSlides` — see the module doc comment above for
-   *  why this is a computed rather than a stored index. Same numeric convention as before:
-   *  -1 = nothing live yet, `flatSlides.length` = blank screen, otherwise a real position. */
-  const flatIndex = computed(() => {
-    if (isBlankScreen.value) return flatSlides.value.length
-    if (liveSlideKey.value === undefined) return -1
-    return flatSlides.value.findIndex((s) => s.key === liveSlideKey.value)
+  /** Where the operator is in the service, whether or not Blank Screen is hiding it: -1 = nothing
+   *  live yet. Always re-derived from the current `flatSlides` — see the module doc comment above
+   *  for why this is a computed rather than a stored index. */
+  const positionIndex = computed(() => {
+    const key = liveSlideKey.value
+    if (key === undefined) return -1
+    const index = flatSlides.value.findIndex((s) => s.key === key)
+    if (index >= 0 || !key.endsWith(BLANK_KEY_SUFFIX)) return index
+    // The blank that was live is gone (the item after it was deleted, say): carry on from the end
+    // of the item it followed, rather than losing the place and having Next start over.
+    const itemId = key.slice(0, -BLANK_KEY_SUFFIX.length)
+    return flatSlides.value.map((s) => s.itemId).lastIndexOf(itemId)
   })
+  /** What's on screen: `flatSlides.length` = Blank Screen, otherwise the same as positionIndex. */
+  const flatIndex = computed(() =>
+    isBlankScreen.value ? flatSlides.value.length : positionIndex.value,
+  )
 
   const liveSlide = computed(() => {
     const index = flatIndex.value
@@ -124,24 +133,27 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
     if (slide) return operatorSlideLabel(slide)
     return flatSlides.value.length === 0 ? 'Service is empty' : 'End of service'
   }
-  const nextIndex = computed(() =>
-    flatIndex.value === -1
-      ? 0
-      : Math.min(flatIndex.value + 1, Math.max(flatSlides.value.length - 1, 0)),
-  )
-  const prevIndex = computed(() => Math.max(flatIndex.value - 1, 0))
-  const previousDisabled = computed(() => flatSlides.value.length === 0 || flatIndex.value <= 0)
-  const nextDisabled = computed(
-    () => flatSlides.value.length === 0 || flatIndex.value >= flatSlides.value.length - 1,
-  )
+  // Where Next and Previous go, or undefined at the ends. From Blank Screen they carry on from the
+  // slide it's hiding, passing over a blank between items — the screen has already been blank, and
+  // the press is there to bring something up.
+  function stepFrom(direction: 1 | -1): number | undefined {
+    let index = positionIndex.value + direction
+    while (isBlankScreen.value && flatSlides.value[index]?.blank) index += direction
+    return flatSlides.value[index] ? index : undefined
+  }
+  const nextIndex = computed(() => stepFrom(1))
+  const prevIndex = computed(() => stepFrom(-1))
+  const previousDisabled = computed(() => prevIndex.value === undefined)
+  const nextDisabled = computed(() => nextIndex.value === undefined)
   // Within the live item, only the part that differs ("Verse 3") — the item's own name is
   // already the live label in the middle of the bar, and repeating it is what made these cut off.
   // Crossing into another item names that item instead and says so ("Next item"), since that
   // press leaves the song or passage on screen.
-  function describeDestination(index: number, disabled: boolean, edge: string) {
-    const target = disabled ? undefined : flatSlides.value[index]
+  function describeDestination(index: number | undefined, edge: string) {
+    const target = index === undefined ? undefined : flatSlides.value[index]
     if (!target) return { label: edge, newItem: false }
-    const live = liveSlide.value
+    if (target.blank) return { label: 'Blank', newItem: false }
+    const live = flatSlides.value[positionIndex.value]
     if (target.itemIndex !== live?.itemIndex) return { label: target.itemLabel, newItem: true }
     // A scripture page: its own chapter and verses, the book only where there's room — unless
     // it's a different passage within the same sermon, where "3:16" alone wouldn't say which.
@@ -154,10 +166,10 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
     return { label: target.subLabel || target.itemLabel, newItem: false }
   }
   const nextDestination = computed<TransportDestination>(() =>
-    describeDestination(nextIndex.value, nextDisabled.value, 'End of service'),
+    describeDestination(nextIndex.value, 'End of service'),
   )
   const previousDestination = computed<TransportDestination>(() =>
-    describeDestination(prevIndex.value, previousDisabled.value, 'Beginning of service'),
+    describeDestination(prevIndex.value, 'Beginning of service'),
   )
 
   function goLive(index: number) {
@@ -167,6 +179,9 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
     for (const place of videoPlaces.values()) place.resumePlaying = false
     const slide = flatSlides.value[index]
     liveSlideKey.value = slide?.key
+    // A blank between items does what Background Only does, so the next item always arrives with
+    // its words showing rather than still hidden by a Background Only pressed on the last one.
+    if (slide?.blank) backgroundOnly.value = false
     // The order list follows the live position. Every way of moving live lands here — Prev/Next,
     // the left/right arrows, a slide row, the phone remote, the audience window's tap zones — so
     // after any of them the operator is looking at the item now on screen instead of wherever
@@ -186,11 +201,11 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
   // tryForwardKeydown) — not tied to next()/previous() themselves, so clicking Worship Studio's
   // own on-screen Next/Previous (or the phone remote's) always does the normal thing.
   async function next() {
-    if (nextDisabled.value) return
+    if (nextIndex.value === undefined) return
     goLive(nextIndex.value)
   }
   async function previous() {
-    if (previousDisabled.value) return
+    if (prevIndex.value === undefined) return
     goLive(prevIndex.value)
   }
 
@@ -214,7 +229,7 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
   // fall back to, so it's override-only there.
   const liveItemAutoAdvance = computed(() => {
     const slide = liveSlide.value
-    const item = slide ? service.value?.items[slide.itemIndex] : undefined
+    const item = slide && !slide.blank ? service.value?.items[slide.itemIndex] : undefined
     if (!item) return undefined
     if (item.autoAdvance) return item.autoAdvance
     if (item.type === 'slide-ref') return slidesById.value.get(item.slideId)?.autoAdvance
@@ -238,7 +253,7 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
         // Re-derived fresh rather than captured at schedule time — flatSlides could have
         // changed (an edit mid-presentation) without flatIndex itself moving.
         const itemFlatIndices = flatSlides.value.reduce<number[]>((acc, s, i) => {
-          if (s.itemIndex === itemIndex) acc.push(i)
+          if (s.itemIndex === itemIndex && !s.blank) acc.push(i)
           return acc
         }, [])
         const lastItemFlatIndex = itemFlatIndices[itemFlatIndices.length - 1]
@@ -265,7 +280,7 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
     isBlankScreen.value = true
   }
   function toggleBackgroundOnly() {
-    if (!liveSlide.value) return
+    if (!liveSlide.value || liveSlide.value.blank) return
     backgroundOnly.value = !backgroundOnly.value
   }
   // Bundles the fields every pushLiveState call site needs — the two that vary per call
@@ -416,6 +431,7 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
 
   function buildLiveContent(slide: FlatSlide | undefined): LiveSlideContent | undefined {
     if (!slide) return undefined
+    if (slide.blank) return buildBlankContent(slide)
     const mediaUrl = slide.mediaId ? mediaUrlById.get(slide.mediaId) : undefined
     return {
       itemLabel: slide.audienceLabel ?? slide.itemLabel,
@@ -447,6 +463,7 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
   const liveContentPayload = computed<LiveSlideContent | undefined>(() => {
     const content = buildLiveContent(liveSlide.value)
     if (!content) return undefined
+    if (content.backgroundOnly) return content
     if (backgroundOnly.value && content.media) return mediaBackgroundStandIn(content)
     return { ...content, backgroundOnly: backgroundOnly.value }
   })
@@ -458,21 +475,42 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
   // forward. Black only when nothing in the service has a background. By service order rather
   // than what was last on screen, so it's predictable and the same however the operator got here.
   function mediaBackgroundStandIn(content: LiveSlideContent): LiveSlideContent {
+    const neighbor = nearestBackground(flatIndex.value)
+    if (neighbor) return { ...neighbor, backgroundOnly: true }
+    return {
+      itemLabel: content.itemLabel,
+      subLabel: content.subLabel,
+      text: '',
+      backgroundOnly: true,
+    }
+  }
+  /** The nearest slide to `index` with a background of its own, before it first. */
+  function nearestBackground(index: number): LiveSlideContent | undefined {
     const slides = flatSlides.value
-    const index = flatIndex.value
     const nearestFirst = [
       ...slides.slice(0, Math.max(index, 0)).reverse(),
       ...slides.slice(index + 1),
     ]
     for (const slide of nearestFirst) {
+      if (slide.blank) continue
       const neighbor = buildLiveContent(slide)
       if (neighbor && !neighbor.media && (neighbor.presentationTheme || neighbor.scene))
-        return { ...neighbor, backgroundOnly: true }
+        return neighbor
     }
+    return undefined
+  }
+  // The blank between two items: the look the room just had, without the words. Searching from the
+  // blank's own position starts with the item that just finished; after a video or full-screen
+  // image, which has no background behind it, it's whatever mediaBackgroundStandIn would find.
+  function buildBlankContent(blank: FlatSlide): LiveSlideContent {
+    const background = nearestBackground(flatSlides.value.indexOf(blank))
     return {
-      itemLabel: content.itemLabel,
-      subLabel: content.subLabel,
+      itemLabel: blank.itemLabel,
+      subLabel: blank.subLabel,
+      slideLabel: operatorSlideLabel(blank),
       text: '',
+      presentationTheme: background?.presentationTheme,
+      scene: background?.scene,
       backgroundOnly: true,
     }
   }
@@ -591,8 +629,10 @@ export function useLiveTransport(options: UseLiveTransportOptions) {
   // Previous/current/next preview thumbnails (right-hand column) — relative to the live
   // position, i.e. exactly what Previous/Next in the footer would move to/from, not whatever's
   // merely selected in the left panel.
-  const previousPreview = computed(() => buildLiveContent(flatSlides.value[flatIndex.value - 1]))
-  const nextPreview = computed(() => buildLiveContent(flatSlides.value[flatIndex.value + 1]))
+  const previewAt = (index: number | undefined) =>
+    index === undefined ? undefined : buildLiveContent(flatSlides.value[index])
+  const previousPreview = computed(() => previewAt(prevIndex.value))
+  const nextPreview = computed(() => previewAt(nextIndex.value))
   const previewSlots = computed(() => [
     { label: 'Previous', content: previousPreview.value, live: false },
     { label: 'Current', content: liveContentPayload.value, live: true },

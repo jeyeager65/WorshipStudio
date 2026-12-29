@@ -35,6 +35,7 @@ fn default_library_settings() -> LibrarySettings {
         default_translation_code: Some("KJV".to_string()),
         show_page_number_on_full_text: false,
         show_page_number_on_reference_only: false,
+        blank_between_items: false,
         media_max_synced_file_size_mb: 50,
         font_sizes_px: FontSizesPx::default(),
         bulletin: BulletinSettings::default(),

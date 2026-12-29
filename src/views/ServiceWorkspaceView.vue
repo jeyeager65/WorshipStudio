@@ -38,7 +38,7 @@ import { useRolesStore } from '@/stores/roles'
 import { useSongCollectionsStore } from '@/stores/songCollections'
 import { usePeopleStore } from '@/stores/people'
 import { useSyncStore } from '@/stores/sync'
-import { flattenService, type FlatSlide } from '@/utils/flattenService'
+import { flattenService, withBlanksBetweenItems, type FlatSlide } from '@/utils/flattenService'
 import { colorForBlockLabel, colorForItemType } from '@/utils/contentColors'
 import { findSermonItem, sermonMainReference, sermonPreacherId } from '@/utils/sermonInfo'
 import { formatServiceTime } from '@/utils/serviceTime'
@@ -633,21 +633,21 @@ const songFontRange = computed(() => ({
   minPx: settingsStore.librarySettings?.fontSizesPx.song.min ?? 16,
   maxPx: settingsStore.librarySettings?.fontSizesPx.song.max ?? 120,
 }))
-const flatSlides = computed<FlatSlide[]>(() =>
-  service.value
-    ? flattenService(
-        service.value,
-        songsById.value,
-        scriptureById,
-        slidesById.value,
-        externalAppProfilesById.value,
-        scriptureFontRange.value,
-        songFontRange.value,
-        songCollectionsStore.collections,
-        mediaById.value,
-      )
-    : [],
-)
+const flatSlides = computed<FlatSlide[]>(() => {
+  if (!service.value) return []
+  const slides = flattenService(
+    service.value,
+    songsById.value,
+    scriptureById,
+    slidesById.value,
+    externalAppProfilesById.value,
+    scriptureFontRange.value,
+    songFontRange.value,
+    songCollectionsStore.collections,
+    mediaById.value,
+  )
+  return settingsStore.librarySettings?.blankBetweenItems ? withBlanksBetweenItems(slides) : slides
+})
 
 const selectedItem = computed<ServiceItem | undefined>(
   () => service.value?.items[selectedItemIndex.value],
@@ -656,7 +656,7 @@ const selectedItem = computed<ServiceItem | undefined>(
 // render one selector per actual auto-split page (e.g. a long scripture passage split across
 // several slides) instead of one undifferentiated block for the whole item.
 const selectedItemFlatSlides = computed(() =>
-  flatSlides.value.filter((s) => s.itemIndex === selectedItemIndex.value),
+  flatSlides.value.filter((s) => s.itemIndex === selectedItemIndex.value && !s.blank),
 )
 // PropertyInspector's own auto-advance override only applies to slide-ref/text-slide items; for
 // slide-ref specifically, this is what it falls back to (and shows as a hint) when no override
@@ -1216,7 +1216,8 @@ function slideRowStyle(blockId: string, isLive: boolean) {
 
 function itemHasLive(index: number): boolean {
   const slide = flatSlides.value[flatIndex.value]
-  return !!slide && slide.itemIndex === index
+  // On the blank after an item, nothing of that item is on screen any more.
+  return !!slide && !slide.blank && slide.itemIndex === index
 }
 
 // In-workspace arrangement editing — edits only this service item's own copy of the
@@ -3436,7 +3437,7 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
       :current-slide-label="currentSlideLabel"
       :live-context-snippet="liveContextSnippet"
       :background-only="backgroundOnly"
-      :background-only-disabled="!liveSlide"
+      :background-only-disabled="!liveSlide || !!liveSlide.blank"
       :is-blank-screen="isBlankScreen"
       :live-video="liveVideo"
       :live-video-title="liveSlide?.itemLabel ?? ''"

@@ -36,6 +36,8 @@ where it matters, what changing it affects elsewhere.
   [reports](/reports), and as the `brand-primary`/`brand-secondary` background options in themes.
 - **Display Setup** — see [below](#display-setup).
 - **Text Sizing** — see [below](#text-sizing).
+- **Presenting** — one switch, off by default: **Add a blank slide between service items**. It
+  applies to the whole church. See [Presenting](/presenting#a-blank-between-items).
 - **External Apps** *(Windows only)* — profiles for handing off to another program mid-service,
   such as a video player, including the keys Worship Studio sends it. See
   [Presenting](/presenting).

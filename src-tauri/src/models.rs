@@ -831,6 +831,9 @@ pub struct LibrarySettings {
     pub show_page_number_on_full_text: bool,
     #[serde(default)]
     pub show_page_number_on_reference_only: bool,
+    /// Stop on a blank between service items while presenting.
+    #[serde(default)]
+    pub blank_between_items: bool,
     pub media_max_synced_file_size_mb: u32,
     /// Every auto-fit/fixed slide typography range in one place — purely a readability grouping
     /// (see `FontSizesPx`'s own doc comment), no behavior or semantics change from when these
@@ -1375,6 +1378,7 @@ mod tests {
         assert_eq!(settings.font_sizes_px.wayfinding.max, 150);
         assert!(!settings.show_page_number_on_full_text);
         assert!(!settings.show_page_number_on_reference_only);
+        assert!(!settings.blank_between_items);
     }
 
     #[test]

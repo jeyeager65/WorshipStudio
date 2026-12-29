@@ -127,6 +127,9 @@ export interface LibrarySettings {
    *  passage. Off when absent. The bulletin always prints it. */
   showPageNumberOnFullText?: boolean
   showPageNumberOnReferenceOnly?: boolean
+  /** Stop on a blank between service items while presenting (see withBlanksBetweenItems). Off when
+   *  absent. */
+  blankBetweenItems?: boolean
   mediaMaxSyncedFileSizeMb: number
   /** Every auto-fit/fixed slide typography range in one place — purely a readability grouping
    *  (see `FontSizesPx`'s own doc comment), no behavior or semantics change from when these were

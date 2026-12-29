@@ -29,7 +29,7 @@ Once you're live, the transport bar runs along the bottom of the workspace.
 | --- | --- | --- |
 | **Previous** | <kbd>←</kbd> | Back one slide |
 | **Next** | <kbd>→</kbd> | Forward one slide |
-| **Blank Screen** | <kbd>B</kbd> | Hides everything. Press again to restore exactly where you were |
+| **Blank Screen** | <kbd>B</kbd> | Hides everything. Press again to restore exactly where you were, or press Next to carry on |
 | **Background Only** | <kbd>G</kbd> | Keeps the background, hides the words |
 | **Play / Pause** | <kbd>Space</kbd> | Starts or pauses the live video (only while one is live) |
 
@@ -50,6 +50,29 @@ and both remember where you were.
 **Blank Screen** is for when attention should leave the screen entirely — a prayer, a baptism,
 anything where a bright wall is a distraction. **Background Only** keeps the room's visual mood
 while clearing the words, which suits a musical interlude or the moments around communion.
+:::
+
+## A blank between items
+
+Turn on **Add a blank slide between service items** in [Settings → Presenting](/settings) and the
+words clear at the end of each item instead of staying up until the next one starts. The background
+stays on screen. It makes the operator's job one habit: **press Next when something ends, and Next
+again when the next thing starts.**
+
+- At the end of an item, Next says **Blank**. On the blank, it names the item coming up.
+- Clicking an item or one of its slides still goes straight there.
+- Lines that only print in the bulletin don't add a blank of their own, so one blank covers a song,
+  a prayer and the wait for the reading.
+- There's no blank before the first item, after the last, or next to an external app.
+- After a video or a full-screen image, the blank shows the background of the nearest slide that has
+  one.
+
+It's one setting for the whole church, off until you turn it on. Services themselves don't change, so
+you can turn it on or off at any time.
+
+::: warning Update every computer first
+A computer running version 0.9.1 or earlier has no blanks, and turns this off for everyone if it
+saves the library's settings.
 :::
 
 ## Videos

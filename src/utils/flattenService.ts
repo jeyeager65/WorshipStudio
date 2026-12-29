@@ -108,6 +108,36 @@ export interface FlatSlide {
    *  can render as a distinct chip instead of plain inline text. Undefined for a reference-only
    *  scripture slide and every other slide type. */
   verseSegments?: ScriptureTextSegment[]
+  /** A stop between two items showing only a background (see withBlanksBetweenItems). It belongs
+   *  to the item before it, so itemIndex/itemId/itemLabel are that item's. */
+  blank?: boolean
+}
+
+/** Key suffix of the blank after an item, "<itemId>:blank". */
+export const BLANK_KEY_SUFFIX = ':blank'
+
+/**
+ * Puts a blank stop between each pair of items, for LibrarySettings.blankBetweenItems — worked out
+ * here rather than stored, so a service itself never changes. Items with no slides of their own (a
+ * bulletin note) don't get a second one. None next to an external app: that app's window covers
+ * the audience display, and its hand-off is a press of its own already.
+ */
+export function withBlanksBetweenItems(slides: FlatSlide[]): FlatSlide[] {
+  return slides.flatMap((slide, index) => {
+    const next = slides[index + 1]
+    if (!next || next.itemIndex === slide.itemIndex) return [slide]
+    if (slide.externalApp || next.externalApp) return [slide]
+    const blank: FlatSlide = {
+      key: `${slide.itemId}${BLANK_KEY_SUFFIX}`,
+      itemIndex: slide.itemIndex,
+      itemId: slide.itemId,
+      itemLabel: slide.itemLabel,
+      subLabel: 'Blank',
+      text: '',
+      blank: true,
+    }
+    return [slide, blank]
+  })
 }
 
 // Presentation footer for a song block: the song's own reference material (its first hymnal/
