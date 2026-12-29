@@ -11,12 +11,12 @@ describe('Settings — Presenting', () => {
     return toggle
   }
 
-  it('turns on blanks between items, saves, and it persists after navigating away and back', async () => {
+  it('turns off blanks between items, saves, and it persists after navigating away and back', async () => {
     const skipLink = await $('button*=Skip setup')
     if (await skipLink.isExisting()) await skipLink.click()
 
     const toggle = await openSection()
-    await expect(toggle).not.toBeSelected()
+    await expect(toggle).toBeSelected()
     await toggle.click()
 
     const saveBtn = await $('button*=Save')
@@ -27,6 +27,6 @@ describe('Settings — Presenting', () => {
     await servicesNav.waitForClickable({ timeout: 10000 })
     await servicesNav.click()
 
-    await expect(await openSection()).toBeSelected()
+    await expect(await openSection()).not.toBeSelected()
   })
 })

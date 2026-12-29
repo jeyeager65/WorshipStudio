@@ -39,6 +39,7 @@ function defaultLibrarySettings(): LibrarySettings {
     branding: { churchName: '', primaryColor: '#1F3A5F', secondaryColor: '#C9A227' },
     apiBibleTranslations: [],
     defaultTranslationCode: 'KJV',
+    blankBetweenItems: true,
     mediaMaxSyncedFileSizeMb: 50,
     fontSizesPx: {
       scripture: { min: 72, max: 120 },

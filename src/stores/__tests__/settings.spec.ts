@@ -40,6 +40,21 @@ describe('settings store', () => {
     settingsPort.getMachineSettings.mockResolvedValue(machineSettings())
   })
 
+  describe('blankBetweenItems', () => {
+    it('is on for a library that has never set it, and stays off once turned off', async () => {
+      const store = useSettingsStore()
+      await store.load()
+      expect(store.librarySettings?.blankBetweenItems).toBe(true)
+
+      settingsPort.getLibrarySettings.mockResolvedValue({
+        ...librarySettings(),
+        blankBetweenItems: false,
+      })
+      await store.load()
+      expect(store.librarySettings?.blankBetweenItems).toBe(false)
+    })
+  })
+
   describe('saveMachineOnly', () => {
     // The Setup Wizard's Join mode depends on this: it changes libraryPath to point at a library
     // it never loaded, so writing the in-memory LibrarySettings would overwrite that library's

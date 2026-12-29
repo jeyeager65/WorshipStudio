@@ -127,8 +127,8 @@ export interface LibrarySettings {
    *  passage. Off when absent. The bulletin always prints it. */
   showPageNumberOnFullText?: boolean
   showPageNumberOnReferenceOnly?: boolean
-  /** Stop on a blank between service items while presenting (see withBlanksBetweenItems). Off when
-   *  absent. */
+  /** Stop on a blank between service items while presenting (see withBlanksBetweenItems). On when
+   *  absent (filled in by the settings store). */
   blankBetweenItems?: boolean
   mediaMaxSyncedFileSizeMb: number
   /** Every auto-fit/fixed slide typography range in one place — purely a readability grouping

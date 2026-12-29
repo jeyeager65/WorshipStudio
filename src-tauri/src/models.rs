@@ -831,8 +831,8 @@ pub struct LibrarySettings {
     pub show_page_number_on_full_text: bool,
     #[serde(default)]
     pub show_page_number_on_reference_only: bool,
-    /// Stop on a blank between service items while presenting.
-    #[serde(default)]
+    /// Stop on a blank between service items while presenting. On for a library that has never set it.
+    #[serde(default = "default_blank_between_items")]
     pub blank_between_items: bool,
     pub media_max_synced_file_size_mb: u32,
     /// Every auto-fit/fixed slide typography range in one place — purely a readability grouping
@@ -1008,6 +1008,10 @@ pub struct BulletinPage2 {
     pub announcements: BulletinAnnouncements,
     #[serde(default = "default_bulletin_serving_schedule")]
     pub serving_schedule: BulletinServingSchedule,
+}
+
+fn default_blank_between_items() -> bool {
+    true
 }
 
 fn default_bulletin_true() -> bool {
@@ -1378,7 +1382,7 @@ mod tests {
         assert_eq!(settings.font_sizes_px.wayfinding.max, 150);
         assert!(!settings.show_page_number_on_full_text);
         assert!(!settings.show_page_number_on_reference_only);
-        assert!(!settings.blank_between_items);
+        assert!(settings.blank_between_items);
     }
 
     #[test]

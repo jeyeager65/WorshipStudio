@@ -4,7 +4,7 @@ Running the service live happens in the same [Service Workspace](/services) you 
 there's no separate "presentation mode" to switch into and no export step. The order of worship
 you built *is* the running order.
 
-![Service Workspace — the order of service on the left with its edit button, a selected song's arrangement blocks in the middle under Change Song and Edit Arrangement, the live Presentation preview panel on the right, and the transport bar along the bottom with Previous, Background Only, Blank Screen and Next](/screenshots/service-workspace.webp)
+![Service Workspace — the order of service on the left with its edit button, a selected song's arrangement blocks in the middle under Change Song, Edit Arrangement and Edit Song, the live Presentation preview panel on the right, and the transport bar along the bottom with Previous, Background Only, Blank Screen and Next](/screenshots/service-workspace.webp)
 
 ## Before you start
 
@@ -54,10 +54,9 @@ while clearing the words, which suits a musical interlude or the moments around 
 
 ## A blank between items
 
-Turn on **Add a blank slide between service items** in [Settings → Presenting](/settings) and the
-words clear at the end of each item instead of staying up until the next one starts. The background
-stays on screen. It makes the operator's job one habit: **press Next when something ends, and Next
-again when the next thing starts.**
+The words clear at the end of each item instead of staying up until the next one starts, and the
+background stays on screen. It makes the operator's job one habit: **press Next when something ends,
+and Next again when the next thing starts.**
 
 - At the end of an item, Next says **Blank**. On the blank, it names the item coming up.
 - Clicking an item or one of its slides still goes straight there.
@@ -67,12 +66,13 @@ again when the next thing starts.**
 - After a video or a full-screen image, the blank shows the background of the nearest slide that has
   one.
 
-It's one setting for the whole church, off until you turn it on. Services themselves don't change, so
-you can turn it on or off at any time.
+To go straight from one item to the next, turn off **Add a blank slide between service items** in
+[Settings → Presenting](/settings). It's one setting for the whole church. Services themselves don't
+change, so you can turn it on or off at any time.
 
 ::: warning Update every computer first
-A computer running version 0.9.1 or earlier has no blanks, and turns this off for everyone if it
-saves the library's settings.
+A computer running version 0.9.1 or earlier has no blanks. If you've turned them off, it also turns
+them back on for everyone when it saves the library's settings.
 :::
 
 ## Videos
