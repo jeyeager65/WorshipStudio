@@ -1,15 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import {
+  areValidReferences,
   findBook,
-  formatReference,
+  formatReferences,
   getBibleProgress,
   getChapterCount,
   getVerseCount,
   getWayfindingBooks,
   isValidReference,
+  locateVerses,
   OLD_TESTAMENT_FRACTION,
-  parseReference,
+  parseReferences,
+  suggestSemicolon,
 } from '@/utils/scriptureReference'
+import type { ScriptureReference } from '@/models/scripture'
+
+/** The one range of a reference that has just one. */
+function parseReference(text: string): ScriptureReference | undefined {
+  const refs = parseReferences(text)
+  if (refs) expect(refs).toHaveLength(1)
+  return refs?.[0]
+}
+const formatReference = (ref: ScriptureReference) => formatReferences([ref])
+
+/** "118:24-118:26" for each range, to keep expectations readable. */
+const ranges = (text: string) =>
+  parseReferences(text)?.map(
+    (ref) => `${ref.startChapter}:${ref.startVerse}-${ref.endChapter}:${ref.endVerse}`,
+  )
 
 describe('findBook', () => {
   it('matches by canonical name, case-insensitively', () => {
@@ -293,5 +311,89 @@ describe('formatReference', () => {
         endVerse: 6,
       }),
     ).toBe('Psalm 23')
+  })
+})
+
+describe('references with several ranges', () => {
+  it('parses ranges of whole chapters', () => {
+    expect(ranges('Isaiah 46-47')).toEqual(['46:1-47:15'])
+    expect(ranges('Isaiah 39-40:11')).toEqual(['39:1-40:11'])
+  })
+
+  it('parses skipped verses and chapters', () => {
+    expect(ranges('Psalm 118:1, 24-26, 29')).toEqual([
+      '118:1-118:1',
+      '118:24-118:26',
+      '118:29-118:29',
+    ])
+    expect(ranges('Genesis 1:1, 26-27; 2:15-17')).toEqual(['1:1-1:1', '1:26-1:27', '2:15-2:17'])
+    expect(ranges('Psalm 1, 3')).toEqual(['1:1-1:6', '3:1-3:8'])
+  })
+
+  it('rejects unfinished or backward references', () => {
+    expect(parseReferences('John 3:16,')).toBeUndefined()
+    expect(parseReferences('John 3:')).toBeUndefined()
+    for (const text of ['Psalm 118:24, 1', 'John 3:16-18, 17', 'Isaiah 47-46', 'Isaiah 0']) {
+      expect(areValidReferences(parseReferences(text)!), text).toBe(false)
+    }
+    expect(areValidReferences(parseReferences('Psalm 118:1, 24-26, 29')!)).toBe(true)
+  })
+
+  // Same cases as the Rust parser's own test — the two have to agree.
+  it.each([
+    ['psalms 118:1,24–26,29', 'Psalm 118:1, 24-26, 29'],
+    ['Genesis 1:1, 1:26-27; 2:15-17', 'Genesis 1:1, 26-27; 2:15-17'],
+    ['Isaiah 46:1-47:15', 'Isaiah 46-47'],
+    ['Isaiah 39-40:11, 13', 'Isaiah 39:1-40:11, 13'],
+    ['Psalm 1, 3', 'Psalm 1; 3'],
+    ['John 3:16, 18-4:2; 5', 'John 3:16, 18-4:2; 5'],
+  ])('formats %s as %s, which parses back the same', (typed, canonical) => {
+    const refs = parseReferences(typed)!
+    expect(formatReferences(refs)).toBe(canonical)
+    expect(parseReferences(canonical)).toEqual(refs)
+  })
+})
+
+describe('locateVerses', () => {
+  const locate = (text: string, numbers: number[]) =>
+    locateVerses(parseReferences(text)!, numbers).map(({ chapter, range }) => [chapter, range])
+
+  it('finds the chapter even when the verse numbers never go back down', () => {
+    expect(locate('Genesis 1:1; 2:15', [1, 15])).toEqual([
+      [1, 0],
+      [2, 1],
+    ])
+  })
+
+  it('passes over a verse the translation leaves out', () => {
+    expect(locate('Matthew 17:20-22', [20, 22])).toEqual([
+      [17, 0],
+      [17, 0],
+    ])
+  })
+})
+
+describe('suggestSemicolon', () => {
+  it.each([
+    [
+      'John 3:16-17, 4-5:3',
+      'Verse 4 comes before verse 17. For chapter 4, use a semicolon: John 3:16-17; 4-5:3',
+    ],
+    [
+      'John 3:16-17, 4, 5:3',
+      'Verse 4 comes before verse 17. For chapter 4, use a semicolon: John 3:16-17; 4, 5:3',
+    ],
+  ])('explains %s', (typed, message) => {
+    expect(suggestSemicolon(typed)).toBe(message)
+  })
+
+  it.each([
+    ['a valid reference', 'John 3:2, 4'],
+    ['an unfinished one', 'John 3:16,'],
+    ['one a semicolon would not fix', 'Psalm 118:24, 1'],
+    ['a chapter the book does not have', 'John 3:36, 30'],
+    ['a chapter that goes backward itself', 'John 5:3; 4'],
+  ])('says nothing about %s', (_, typed) => {
+    expect(suggestSemicolon(typed)).toBeUndefined()
   })
 })

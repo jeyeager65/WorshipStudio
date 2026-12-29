@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildBulletinPage2, findNextWeekService } from '@/utils/bulletinPage2'
+import { announcementLead, buildBulletinPage2, findNextWeekService } from '@/utils/bulletinPage2'
 import type { Service } from '@/models/service'
 import type { Announcement } from '@/models/announcement'
 import type { BulletinSettings } from '@/models/settings'
@@ -34,7 +34,11 @@ const bulletinDefaults: BulletinSettings = {
 }
 
 describe('findNextWeekService', () => {
-  const current = service({ id: 'this-week', date: '2026-06-07', serviceTypeId: 'Sunday Morning Worship' })
+  const current = service({
+    id: 'this-week',
+    date: '2026-06-07',
+    serviceTypeId: 'Sunday Morning Worship',
+  })
 
   it('finds the same-type service dated exactly 7 days later', () => {
     const nextWeek = service({
@@ -46,12 +50,20 @@ describe('findNextWeekService', () => {
   })
 
   it('ignores a different service type on the same +7 date', () => {
-    const eveningService = service({ id: 'evening', date: '2026-06-14', serviceTypeId: 'Evening Service' })
+    const eveningService = service({
+      id: 'evening',
+      date: '2026-06-14',
+      serviceTypeId: 'Evening Service',
+    })
     expect(findNextWeekService([current, eveningService], current)).toBeUndefined()
   })
 
   it('ignores the same type on a different date (not just "whatever comes next")', () => {
-    const midweek = service({ id: 'midweek', date: '2026-06-10', serviceTypeId: 'Sunday Morning Worship' })
+    const midweek = service({
+      id: 'midweek',
+      date: '2026-06-10',
+      serviceTypeId: 'Sunday Morning Worship',
+    })
     expect(findNextWeekService([current, midweek], current)).toBeUndefined()
   })
 
@@ -59,7 +71,11 @@ describe('findNextWeekService', () => {
     // Regression check for a real bug: computing +7 days via toISOString() can land on the
     // wrong calendar day in timezones ahead of UTC (see calendarDate.ts). date-math to
     // localCalendarDate instead, so this must land on Jan 4, 2027, not Jan 3 or Jan 5.
-    const yearEnd = service({ id: 'year-end', date: '2026-12-28', serviceTypeId: 'Sunday Morning Worship' })
+    const yearEnd = service({
+      id: 'year-end',
+      date: '2026-12-28',
+      serviceTypeId: 'Sunday Morning Worship',
+    })
     const nextYear = service({
       id: 'next-year',
       date: '2027-01-04',
@@ -105,8 +121,8 @@ describe('buildBulletinPage2', () => {
       },
       {
         id: 'a2',
+        topic: 'HCC Clearances',
         text: 'Standing notice',
-        showUntil: '2026-12-31',
         updatedAt: '',
         updatedByDevice: '',
       },
@@ -118,8 +134,8 @@ describe('buildBulletinPage2', () => {
       bulletinDefaults,
       personNames,
     )
-    expect(doc.upcoming).toEqual([{ dateLabel: 'June 14–June 18 1-6pm', text: 'Church picnic' }])
-    expect(doc.general).toEqual([{ text: 'Standing notice' }])
+    expect(doc.upcoming).toEqual([{ lead: 'June 14–June 18 1-6pm', text: 'Church picnic' }])
+    expect(doc.general).toEqual([{ lead: 'HCC Clearances', text: 'Standing notice' }])
   })
 
   it('formats a window longer than a week as "Starting <date>" instead of a full range', () => {
@@ -140,9 +156,7 @@ describe('buildBulletinPage2', () => {
       bulletinDefaults,
       personNames,
     )
-    expect(doc.upcoming).toEqual([
-      { dateLabel: 'Starting August 24', text: 'VBS registration open' },
-    ])
+    expect(doc.upcoming).toEqual([{ lead: 'Starting August 24', text: 'VBS registration open' }])
   })
 
   it('a range of exactly 7 days still prints as a range, not "Starting"', () => {
@@ -163,7 +177,7 @@ describe('buildBulletinPage2', () => {
       bulletinDefaults,
       personNames,
     )
-    expect(doc.upcoming).toEqual([{ dateLabel: 'June 14–June 21', text: 'VBS week' }])
+    expect(doc.upcoming).toEqual([{ lead: 'June 14–June 21', text: 'VBS week' }])
   })
 
   it("includes the year when the event falls outside the bulletin service's own year", () => {
@@ -183,7 +197,7 @@ describe('buildBulletinPage2', () => {
       bulletinDefaults,
       personNames,
     )
-    expect(doc.upcoming).toEqual([{ dateLabel: 'January 1, 2027', text: "New Year's Eve Service" }])
+    expect(doc.upcoming).toEqual([{ lead: 'January 1, 2027', text: "New Year's Eve Service" }])
   })
 
   it("omits the year (both ends) for a range fully within the bulletin service's own year", () => {
@@ -204,7 +218,7 @@ describe('buildBulletinPage2', () => {
       bulletinDefaults,
       personNames,
     )
-    expect(doc.upcoming).toEqual([{ dateLabel: 'June 14–June 18', text: 'Church picnic' }])
+    expect(doc.upcoming).toEqual([{ lead: 'June 14–June 18', text: 'Church picnic' }])
   })
 
   it('includes the year on just the end date when a range crosses into a new year', () => {
@@ -226,7 +240,7 @@ describe('buildBulletinPage2', () => {
       personNames,
     )
     expect(doc.upcoming).toEqual([
-      { dateLabel: 'December 30–January 2, 2027', text: "New Year's retreat" },
+      { lead: 'December 30–January 2, 2027', text: "New Year's retreat" },
     ])
   })
 
@@ -277,7 +291,14 @@ describe('buildBulletinPage2', () => {
     const thisWeek = service({
       assignments: [{ roleId: 'role-nursery', personId: 'p-suzie', tentative: false }],
     })
-    const doc = buildBulletinPage2(thisWeek, undefined, [], bulletinDefaults, personNames, roleNames)
+    const doc = buildBulletinPage2(
+      thisWeek,
+      undefined,
+      [],
+      bulletinDefaults,
+      personNames,
+      roleNames,
+    )
     expect(doc.servingSchedule?.rows).toEqual([
       { role: 'Nursery', thisWeek: ['Suzie Nestico'], nextWeek: ['TBD'] },
       { role: 'Greeters', thisWeek: ['TBD'], nextWeek: ['TBD'] },
@@ -344,5 +365,32 @@ describe('buildBulletinPage2', () => {
       personNames,
     )
     expect(disabled.footer).toBeUndefined()
+  })
+})
+
+describe('announcementLead', () => {
+  const event = {
+    id: 'a1',
+    text: 'Candlelight Service',
+    eventDate: '2026-12-20',
+    updatedAt: '',
+    updatedByDevice: '',
+  }
+
+  it("says Today on the event's own bulletin, and the date before that", () => {
+    expect(announcementLead(event, '2026-12-13')).toBe('December 20')
+    expect(announcementLead(event, '2026-12-20')).toBe('Today')
+    expect(announcementLead({ ...event, eventTime: '5pm' }, '2026-12-20')).toBe('Today 5pm')
+  })
+
+  it('keeps the dates of a range that starts today', () => {
+    expect(announcementLead({ ...event, eventEndDate: '2026-12-22' }, '2026-12-20')).toBe(
+      'December 20–December 22',
+    )
+    expect(announcementLead({ ...event, eventEndDate: '2026-12-20' }, '2026-12-20')).toBe('Today')
+  })
+
+  it('has nothing to lead with for an announcement saved before topics existed', () => {
+    expect(announcementLead({ ...event, eventDate: undefined }, '2026-12-20')).toBeUndefined()
   })
 })

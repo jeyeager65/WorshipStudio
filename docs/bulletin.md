@@ -5,6 +5,12 @@ directly from the items already in the service — no separate document to maint
 
 ![Bulletin view for a service](/screenshots/bulletin.webp)
 
+## Scripture and the sermon
+
+A passage prints with its [page number](/scripture#page-numbers) when it has one. The sermon's main
+passage prints under its title, followed by the item's bulletin note if you've written one. If the
+note already includes the passage, it isn't printed twice.
+
 ## Styles and export
 
 Choose between a **Classic** or **Modern** layout. From there you can:

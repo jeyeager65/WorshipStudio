@@ -19,6 +19,7 @@ export const useSettingsStore = defineStore('settings', () => {
       ])
       librarySettings.value = {
         ...library,
+        blankBetweenItems: library.blankBetweenItems ?? true,
         // Same story for the bulletin block — browser-demo localStorage saved before it existed
         // has no `bulletin` key at all, which crashed BulletinView's render (every field access
         // assumes librarySettings.bulletin itself, not just librarySettings, is always present).

@@ -120,6 +120,13 @@ rather than the bypass whenever there is a choice.
 **Flyup.** Branch from `main`, pull request into `main`, tag, release — then **merge `main` back
 into `dev`**, or the fix is lost at the next release.
 
+**Worktrees.** When a feature branch needs its own checkout next to `dev` (a long recording
+session, a build that must not disturb everyday work), add it as a git worktree outside the
+GitHub folder, at `D:\Worktrees\<Repo>\<topic>`. For example:
+`git worktree add D:\Worktrees\WorshipStudio\videos <branch>`. Each worktree needs its own
+`pnpm install` and, for e2e work, its own `npm install` and `npm run build:app` in `e2e/`. Remove
+it with `git worktree remove` once the branch has merged.
+
 ## Cutting a release
 
 1. **Run the end-to-end suite** (not in CI — see below):

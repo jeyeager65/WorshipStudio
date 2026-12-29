@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import { VueDraggable } from 'vue-draggable-plus'
@@ -10,10 +10,13 @@ import { useConfirmDialogStore } from '@/stores/confirmDialog'
 import { colorForBlockLabel } from '@/utils/contentColors'
 import AsyncLoadState from '@/components/AsyncLoadState.vue'
 import EditorNotFoundState from '@/components/EditorNotFoundState.vue'
+import SongSlidePreview from '@/components/songs/SongSlidePreview.vue'
 import { errorMessage } from '@/composables/useAsyncStoreState'
 import { useDocumentHistory } from '@/composables/useDocumentHistory'
+import { useSongSlidePreview } from '@/composables/useSongSlidePreview'
 import type { Song, SongBlock } from '@/models/song'
 import type { SongCollectionDefinition } from '@/models/settings'
+import { returnPath } from '@/utils/returnNavigation'
 import { getLastUsedDate, getUsesInPastYear, todayLocal } from '@/utils/songUsage'
 import { useLibraryChangesStore } from '@/stores/libraryChanges'
 import ChangedElsewhereNotice from '@/components/ChangedElsewhereNotice.vue'
@@ -21,6 +24,8 @@ import ChangedElsewhereNotice from '@/components/ChangedElsewhereNotice.vue'
 const route = useRoute()
 const router = useRouter()
 const store = useSongsStore()
+// Set when a service opened this song (ServiceWorkspaceView's Edit Song).
+const backToService = computed(() => returnPath(route.query.returnTo, ''))
 const { isDirty, saving, saveHandler } = storeToRefs(useUnsavedChangesStore())
 const confirmDialog = useConfirmDialogStore()
 
@@ -30,6 +35,22 @@ const editorLoading = ref(true)
 const editorLoadError = ref('')
 const notFound = ref(false)
 const documentHistory = useDocumentHistory(song, 'song')
+
+const {
+  ready: previewReady,
+  slideSize,
+  contentFor,
+  longLines,
+} = useSongSlidePreview(song, songCollections)
+// Follows the block being edited, or the preview's own arrows.
+const previewBlockId = ref<string>()
+
+function editBlock(id: string) {
+  previewBlockId.value = id
+  const block = document.getElementById(`lyric-block-${id}`)
+  block?.scrollIntoView({ block: 'center' })
+  block?.querySelector('textarea')?.focus({ preventScroll: true })
+}
 
 // "New Song" (SongLibraryView) navigates straight here with id "new" rather than saving a
 // blank file first — nothing is written to disk until Save is pressed, so backing out
@@ -69,7 +90,14 @@ function keepMine() {
   libraryChanges.acknowledge('songs', songId.value)
 }
 
-onMounted(loadEditor)
+onMounted(async () => {
+  await loadEditor()
+  const block = song.value?.blocks.find(({ id }) => id === route.query.block)
+  if (!block) return
+  previewBlockId.value = block.id
+  await nextTick()
+  document.getElementById(`lyric-block-${block.id}`)?.scrollIntoView({ block: 'center' })
+})
 
 async function loadEditor() {
   documentHistory.stop()
@@ -163,8 +191,12 @@ async function removeCollection(index: number) {
   song.value.collections.splice(index, 1)
 }
 
-function addBlock() {
-  song.value?.blocks.push({ id: `block-${crypto.randomUUID()}`, label: 'New Part', text: '' })
+async function addBlock() {
+  if (!song.value) return
+  const id = `block-${crypto.randomUUID()}`
+  song.value.blocks.push({ id, label: 'New Part', text: '' })
+  await nextTick()
+  previewBlockId.value = id
 }
 async function removeBlock(index: number) {
   if (!song.value) return
@@ -217,8 +249,12 @@ function removeFromArrangement(index: number) {
     />
     <header class="editor-header">
       <div class="header-content">
-        <v-btn to="/library/songs" variant="text" prepend-icon="mdi-arrow-left" class="back-button"
-          >Songs</v-btn
+        <v-btn
+          :to="backToService || '/library/songs'"
+          variant="text"
+          prepend-icon="mdi-arrow-left"
+          class="back-button"
+          >{{ backToService ? 'Back to Service' : 'Songs' }}</v-btn
         >
         <div class="title-row">
           <div class="title-copy">
@@ -355,12 +391,15 @@ function removeFromArrangement(index: number) {
           >
             <article
               v-for="(block, index) in song.blocks"
+              :id="`lyric-block-${block.id}`"
               :key="block.id"
               class="lyric-block"
               :style="{
                 '--block-accent': `rgb(var(--v-theme-${colorForBlockLabel(block.label)}))`,
                 '--block-accent-rgb': `var(--v-theme-${colorForBlockLabel(block.label)})`,
               }"
+              @focusin="previewBlockId = block.id"
+              @input="previewBlockId = block.id"
             >
               <div class="block-rail" />
               <div class="block-content">
@@ -397,6 +436,20 @@ function removeFromArrangement(index: number) {
                   hide-details
                   class="block-text-field"
                 />
+                <div v-if="longLines.has(block.id)" class="long-lines">
+                  <v-icon icon="mdi-format-size" size="18" color="warning" />
+                  <div>
+                    <strong>Text is small on the slide.</strong>
+                    {{
+                      longLines.get(block.id)!.length === 1
+                        ? 'One line is too long and has nowhere to break, so everything shrinks to fit it. Press Enter where you’d like it to split:'
+                        : 'Some lines are too long and have nowhere to break, so everything shrinks to fit them. Press Enter where you’d like them to split:'
+                    }}
+                    <div v-for="line in longLines.get(block.id)" :key="line" class="long-line">
+                      {{ line }}
+                    </div>
+                  </div>
+                </div>
               </div>
             </article>
           </VueDraggable>
@@ -407,7 +460,7 @@ function removeFromArrangement(index: number) {
           </button>
         </section>
 
-        <section class="editor-section">
+        <section class="editor-section notes-section">
           <div class="section-heading">
             <div>
               <h2>Notes</h2>
@@ -424,66 +477,83 @@ function removeFromArrangement(index: number) {
         </section>
       </div>
 
-      <aside class="arrangement-panel">
-        <div class="arrangement-heading">
-          <div class="arrangement-icon"><v-icon icon="mdi-format-list-numbered" size="21" /></div>
-          <div>
-            <h2>Default Arrangement</h2>
-            <p>Used when this song is added to a service.</p>
-          </div>
-        </div>
+      <div class="side-column">
+        <SongSlidePreview
+          v-if="previewReady && song.blocks.length"
+          class="preview-panel"
+          :title="song.title"
+          :blocks="song.blocks"
+          :selected-id="previewBlockId"
+          :slide-size="slideSize"
+          :content-for="contentFor"
+          :long-lines="longLines"
+          @select="previewBlockId = $event"
+          @edit="editBlock"
+        />
 
-        <VueDraggable
-          v-model="song.defaultArrangement.sequence"
-          handle=".drag-handle"
-          :animation="150"
-          class="arrangement-list"
-        >
-          <div
-            v-for="(id, index) in song.defaultArrangement.sequence"
-            :key="index"
-            class="arrangement-item"
-            :style="{
-              '--item-accent': `rgb(var(--v-theme-${colorForBlockLabel(blockLabel(id))}))`,
-            }"
+        <aside class="arrangement-panel">
+          <div class="arrangement-heading">
+            <div class="arrangement-icon"><v-icon icon="mdi-format-list-numbered" size="21" /></div>
+            <div>
+              <h2>Default Arrangement</h2>
+              <p>Used when this song is added to a service.</p>
+            </div>
+          </div>
+
+          <VueDraggable
+            v-model="song.defaultArrangement.sequence"
+            handle=".drag-handle"
+            :animation="150"
+            class="arrangement-list"
           >
-            <v-icon icon="mdi-drag-vertical" class="drag-handle" size="20" />
-            <span class="arrangement-number">{{ index + 1 }}</span>
-            <span class="arrangement-label">{{ blockLabel(id) }}</span>
-            <v-btn
-              icon="mdi-close"
-              variant="text"
-              size="x-small"
-              aria-label="Remove from arrangement"
-              @click="removeFromArrangement(index)"
-            />
-          </div>
-        </VueDraggable>
-        <div v-if="!song.defaultArrangement.sequence.length" class="arrangement-empty">
-          Add lyric blocks below to build the default order.
-        </div>
-
-        <div class="add-to-arrangement">
-          <div class="add-label">Add Block</div>
-          <div v-if="song.blocks.length" class="block-options">
-            <button
-              v-for="block in song.blocks"
-              :key="block.id"
-              type="button"
-              class="block-option"
-              :style="{ '--item-accent': `rgb(var(--v-theme-${colorForBlockLabel(block.label)}))` }"
-              @click="addToArrangement(block)"
+            <div
+              v-for="(id, index) in song.defaultArrangement.sequence"
+              :key="index"
+              class="arrangement-item"
+              :style="{
+                '--item-accent': `rgb(var(--v-theme-${colorForBlockLabel(blockLabel(id))}))`,
+              }"
             >
-              <span>{{ block.label }}</span>
-              <v-icon icon="mdi-plus" size="18" />
-            </button>
+              <v-icon icon="mdi-drag-vertical" class="drag-handle" size="20" />
+              <span class="arrangement-number">{{ index + 1 }}</span>
+              <span class="arrangement-label">{{ blockLabel(id) }}</span>
+              <v-btn
+                icon="mdi-close"
+                variant="text"
+                size="x-small"
+                aria-label="Remove from arrangement"
+                @click="removeFromArrangement(index)"
+              />
+            </div>
+          </VueDraggable>
+          <div v-if="!song.defaultArrangement.sequence.length" class="arrangement-empty">
+            Add lyric blocks below to build the default order.
           </div>
-          <p v-else class="no-blocks">Create a lyric block before building an arrangement.</p>
-        </div>
-        <p class="arrangement-help">
-          Drag items to reorder them. Service arrangements can still be customized independently.
-        </p>
-      </aside>
+
+          <div class="add-to-arrangement">
+            <div class="add-label">Add Block</div>
+            <div v-if="song.blocks.length" class="block-options">
+              <button
+                v-for="block in song.blocks"
+                :key="block.id"
+                type="button"
+                class="block-option"
+                :style="{
+                  '--item-accent': `rgb(var(--v-theme-${colorForBlockLabel(block.label)}))`,
+                }"
+                @click="addToArrangement(block)"
+              >
+                <span>{{ block.label }}</span>
+                <v-icon icon="mdi-plus" size="18" />
+              </button>
+            </div>
+            <p v-else class="no-blocks">Create a lyric block before building an arrangement.</p>
+          </div>
+          <p class="arrangement-help">
+            Drag items to reorder them. Service arrangements can still be customized independently.
+          </p>
+        </aside>
+      </div>
     </div>
   </main>
 </template>
@@ -581,6 +651,7 @@ function removeFromArrangement(index: number) {
 }
 
 .editor-section,
+.preview-panel,
 .arrangement-panel {
   border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
   border-radius: 11px;
@@ -789,6 +860,22 @@ function removeFromArrangement(index: number) {
   line-height: 1.55;
 }
 
+.long-lines {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 10px;
+  color: rgba(var(--v-theme-on-surface), 0.76);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.long-line {
+  margin-top: 4px;
+  color: rgba(var(--v-theme-on-surface), 0.95);
+  font-weight: 600;
+}
+
 .empty-lyrics {
   display: flex;
   min-height: 150px;
@@ -809,10 +896,26 @@ function removeFromArrangement(index: number) {
   font-size: 0.76rem;
 }
 
-.arrangement-panel {
+/* The preview has to stay in view while typing, so the arrangement below it scrolls by itself when
+   the window is too short for both. */
+.side-column {
   position: sticky;
-  top: 72px;
-  overflow: hidden;
+  top: 24px;
+  display: flex;
+  min-width: 0;
+  max-height: calc(100vh - 96px);
+  flex-direction: column;
+  gap: 20px;
+}
+
+.preview-panel {
+  flex: none;
+  padding: 16px;
+}
+
+.arrangement-panel {
+  min-height: 0;
+  overflow-y: auto;
   padding: 20px;
 }
 
@@ -958,16 +1061,34 @@ function removeFromArrangement(index: number) {
     gap: 14px;
   }
 
+  /* One column: both halves dissolve into it, so the preview can sit right above the lyrics while
+     the arrangement (secondary while editing) stays below everything else. */
   .editor-layout {
-    grid-template-columns: 1fr;
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .editor-main,
+  .side-column {
+    display: contents;
+  }
+
+  .preview-panel {
+    order: 1;
+  }
+
+  .lyrics-section {
+    order: 2;
+  }
+
+  .notes-section {
+    order: 3;
   }
 
   .arrangement-panel {
-    /* No grid-row override — .arrangement-panel is already second in DOM order after
-       .editor-main, so once the layout stacks to one column it naturally lands below the song's
-       own details/blocks/collections instead of above them, which is what actually matters here
-       (it's the secondary, "reference while editing" panel, not the primary content). */
-    position: static;
+    order: 4;
+    overflow: visible;
   }
 }
 

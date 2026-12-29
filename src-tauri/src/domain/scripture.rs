@@ -102,80 +102,150 @@ pub fn is_valid_reference(reference: &ScriptureReference) -> bool {
     true
 }
 
-// Matches "Book C", "Book C:V", "Book C:V-V2", "Book C:V-C2:V2" — book name is everything
-// before the trailing chapter/verse numbers, so it naturally handles multi-word and
-// numbered-prefix book names ("1 Corinthians", "Song of Solomon") without a fixed list.
+/// Validates every range of a parsed reference, and that they run forward without overlapping —
+/// a page's verse label and chapter are worked out by walking the ranges in order.
+pub fn are_valid_references(references: &[ScriptureReference]) -> bool {
+    !references.is_empty()
+        && references.iter().all(is_valid_reference)
+        && references.windows(2).all(|pair| {
+            (pair[1].start_chapter, pair[1].start_verse) > (pair[0].end_chapter, pair[0].end_verse)
+        })
+}
+
+// The book name is everything before the first chapter number that's followed only by numbers and
+// separators, so it naturally handles multi-word and numbered-prefix book names ("1 Corinthians",
+// "Song of Solomon") without a fixed list.
 static REFERENCE_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(.+?)\s+(\d+)(?:\s*:\s*(\d+)(?:\s*-\s*(?:(\d+)\s*:\s*)?(\d+))?)?\s*$")
-        .expect("reference pattern must compile")
+    Regex::new(r"^(.+?)\s+(\d[\d\s:,;-]*)$").expect("reference pattern must compile")
 });
 
-/// Parses a free-text reference like "John 3:16-17" or "John 3:16-4:2" (spec section 2,
-/// "Type a reference" mode). Returns `None` if the text doesn't look like a reference at
-/// all, or refers to an unknown book — callers should distinguish that from a
-/// structurally-valid-but-out-of-range reference via `is_valid_reference`, so the UI can
-/// show "verse out of range" instead of a generic parse failure.
+// One comma- or semicolon-separated part: "V", "C:V", "V-V2", "C:V-V2", "C:V-C2:V2", "C-C2:V2".
+static CLAUSE_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:(\d+)\s*:\s*)?(\d+)(?:\s*-\s*(?:(\d+)\s*:\s*)?(\d+))?$")
+        .expect("clause pattern must compile")
+});
+
+/// Parses a free-text reference (spec section 2, "Type a reference" mode) into the verse ranges it
+/// names, all in one book: "John 3:16-4:2" is one range, "Psalm 118:1, 24-26, 29" is three.
+/// Returns `None` if the text doesn't look like a reference at all, or refers to an unknown book —
+/// callers should distinguish that from a structurally-valid-but-out-of-range reference via
+/// `are_valid_references`.
 ///
-/// A bare "Book C" (no verse) resolves to the whole chapter. Disjoint multi-clause
-/// references (e.g. "Psalm 135:3, 5-7") are out of scope for this parser, matching the
-/// frontend's own parser exactly (see src/utils/scriptureReference.ts).
-pub fn parse_reference(text: &str) -> Option<ScriptureReference> {
+/// A number with no chapter of its own is a chapter at the start and after a semicolon ("Isaiah
+/// 46-47", "John 3:16; 4"). After a comma it's whatever the part before it was: a verse in the
+/// same chapter ("John 3:16, 18") or another chapter ("Psalm 1, 3").
+///
+/// Matches the frontend's own parser exactly (see parseReferences in
+/// src/utils/scriptureReference.ts).
+pub fn parse_references(text: &str) -> Option<Vec<ScriptureReference>> {
+    let text = text.replace(['\u{2013}', '\u{2014}'], "-");
     let captures = REFERENCE_PATTERN.captures(text.trim())?;
-    let book_text = captures.get(1)?.as_str();
-    let book = find_book(book_text)?;
+    let book = find_book(captures.get(1)?.as_str())?;
+    let last_verse = |chapter: u32| get_verse_count(&book.name, chapter).max(1);
 
-    let start_chapter: u32 = captures.get(2)?.as_str().parse().ok()?;
-    let start_verse_text = captures.get(3).map(|m| m.as_str());
-    let start_verse: u32 = start_verse_text
-        .map(|v| v.parse().ok())
-        .unwrap_or(Some(1))?;
-    let end_chapter: u32 = captures
-        .get(4)
-        .map(|m| m.as_str().parse().ok())
-        .unwrap_or(Some(start_chapter))?;
-    let end_verse: u32 = match captures.get(5) {
-        Some(m) => m.as_str().parse().ok()?,
-        None if start_verse_text.is_some() => start_verse,
-        None => get_verse_count(&book.name, start_chapter).max(start_verse),
-    };
+    let mut references = Vec::new();
+    for group in captures.get(2)?.as_str().split(';') {
+        // The chapter a bare number is a verse of; None while bare numbers are chapters.
+        let mut verse_chapter: Option<u32> = None;
+        for clause in group.split(',') {
+            let captures = CLAUSE_PATTERN.captures(clause.trim())?;
+            let number = |i: usize| match captures.get(i) {
+                Some(m) => m.as_str().parse::<u32>().map(Some).map_err(|_| ()),
+                None => Ok(None),
+            };
+            let chapter = number(1).ok()?.or(verse_chapter);
+            let start = number(2).ok()??;
+            let end_chapter = number(3).ok()?;
+            let end = number(4).ok()?;
 
-    Some(ScriptureReference {
-        book: book.name.clone(),
+            let (start_chapter, start_verse) = match chapter {
+                Some(chapter) => (chapter, start),
+                None => (start, 1),
+            };
+            let (end_chapter, end_verse) = match (end_chapter, end, chapter) {
+                (Some(end_chapter), Some(end), _) => (end_chapter, end),
+                (None, Some(end), Some(chapter)) => (chapter, end),
+                (None, Some(end), None) => (end, last_verse(end)),
+                (_, None, Some(_)) => (start_chapter, start_verse),
+                (_, None, None) => (start_chapter, last_verse(start_chapter)),
+            };
+            if chapter.is_some() || captures.get(3).is_some() {
+                verse_chapter = Some(end_chapter);
+            }
+            references.push(ScriptureReference {
+                book: book.name.clone(),
+                start_chapter,
+                start_verse,
+                end_chapter,
+                end_verse,
+            });
+        }
+    }
+    Some(references)
+}
+
+fn covers_whole_chapters(reference: &ScriptureReference) -> bool {
+    reference.start_verse == 1
+        && reference.end_verse == get_verse_count(&reference.book, reference.end_chapter)
+}
+
+/// One range without its book: "46-47" (whole chapters), "3:16-17", "3:16-4:2".
+fn format_range(reference: &ScriptureReference) -> String {
+    let ScriptureReference {
         start_chapter,
         start_verse,
         end_chapter,
         end_verse,
-    })
-}
-
-pub fn format_reference(reference: &ScriptureReference) -> String {
-    let whole_chapter = reference.start_verse == 1
-        && reference.end_chapter == reference.start_chapter
-        && reference.end_verse == get_verse_count(&reference.book, reference.start_chapter);
-    if whole_chapter {
-        return format!("{} {}", reference.book, reference.start_chapter);
-    }
-    if reference.start_chapter == reference.end_chapter {
-        return if reference.start_verse == reference.end_verse {
-            format!(
-                "{} {}:{}",
-                reference.book, reference.start_chapter, reference.start_verse
-            )
+        ..
+    } = reference;
+    if covers_whole_chapters(reference) {
+        return if start_chapter == end_chapter {
+            format!("{start_chapter}")
         } else {
-            format!(
-                "{} {}:{}-{}",
-                reference.book, reference.start_chapter, reference.start_verse, reference.end_verse
-            )
+            format!("{start_chapter}-{end_chapter}")
         };
     }
     format!(
-        "{} {}:{}-{}:{}",
-        reference.book,
-        reference.start_chapter,
-        reference.start_verse,
-        reference.end_chapter,
-        reference.end_verse
+        "{start_chapter}:{}",
+        format_verses(reference, *start_verse, *end_verse)
     )
+}
+
+/// The part of a range after its chapter: "16", "16-17", "16-4:2".
+fn format_verses(reference: &ScriptureReference, start_verse: u32, end_verse: u32) -> String {
+    if reference.start_chapter != reference.end_chapter {
+        format!("{start_verse}-{}:{end_verse}", reference.end_chapter)
+    } else if start_verse == end_verse {
+        format!("{start_verse}")
+    } else {
+        format!("{start_verse}-{end_verse}")
+    }
+}
+
+/// The canonical text for a parsed reference — "Genesis 1:1, 26-27; 2:15-17" — which parses back
+/// to the same ranges.
+pub fn format_references(references: &[ScriptureReference]) -> String {
+    let Some(first) = references.first() else {
+        return String::new();
+    };
+    let mut text = format!("{} {}", first.book, format_range(first));
+    for pair in references.windows(2) {
+        let (previous, next) = (&pair[0], &pair[1]);
+        if next.start_chapter == previous.end_chapter {
+            text.push_str(", ");
+            text.push_str(&format_verses(next, next.start_verse, next.end_verse));
+        } else {
+            text.push_str("; ");
+            text.push_str(&format_range(next));
+        }
+    }
+    text
+}
+
+fn parse_valid_references(reference_text: &str) -> Result<Vec<ScriptureReference>, String> {
+    parse_references(reference_text)
+        .filter(|references| are_valid_references(references))
+        .ok_or_else(|| format!("\"{reference_text}\" isn't a valid scripture reference."))
 }
 
 /// Resolves against the embedded complete KJV text. `translation_code` is only echoed back
@@ -183,39 +253,35 @@ pub fn format_reference(reference: &ScriptureReference) -> String {
 /// translation today, so anything reaching this function is treated as KJV regardless of
 /// the exact code passed in.
 pub fn resolve(reference_text: &str, translation_code: &str) -> Result<ScripturePassage, String> {
-    let parsed = parse_reference(reference_text)
-        .filter(is_valid_reference)
-        .ok_or_else(|| format!("\"{reference_text}\" isn't a valid scripture reference."))?;
+    let references = parse_valid_references(reference_text)?;
 
-    let book_data = KJV.get(&parsed.book);
     let mut verses = Vec::new();
-    for chapter in parsed.start_chapter..=parsed.end_chapter {
-        let verse_from = if chapter == parsed.start_chapter {
-            parsed.start_verse
-        } else {
-            1
-        };
-        let verse_to = if chapter == parsed.end_chapter {
-            parsed.end_verse
-        } else {
-            u32::MAX
-        };
-        let Some(chapter_data) = book_data.and_then(|b| b.get(&chapter.to_string())) else {
-            continue;
-        };
-        for (verse_text, text) in chapter_data {
-            let Ok(number) = verse_text.parse::<u32>() else {
+    for parsed in &references {
+        let book_data = KJV.get(&parsed.book);
+        for chapter in parsed.start_chapter..=parsed.end_chapter {
+            let verse_from = if chapter == parsed.start_chapter {
+                parsed.start_verse
+            } else {
+                1
+            };
+            let verse_to = if chapter == parsed.end_chapter {
+                parsed.end_verse
+            } else {
+                get_verse_count(&parsed.book, chapter)
+            };
+            let Some(chapter_data) = book_data.and_then(|b| b.get(&chapter.to_string())) else {
                 continue;
             };
-            if number >= verse_from && number <= verse_to {
-                verses.push(ScripturePassageVerse {
-                    number,
-                    text: text.clone(),
-                });
+            for number in verse_from..=verse_to {
+                if let Some(text) = chapter_data.get(&number.to_string()) {
+                    verses.push(ScripturePassageVerse {
+                        number,
+                        text: text.clone(),
+                    });
+                }
             }
         }
     }
-    verses.sort_by_key(|v| v.number);
 
     if verses.is_empty() {
         // Every book/chapter/verse in BIBLE_BOOKS was validated against this exact dataset
@@ -223,12 +289,12 @@ pub fn resolve(reference_text: &str, translation_code: &str) -> Result<Scripture
         // here and still coming up empty would mean the embedded data itself is corrupt.
         return Err(format!(
             "No KJV text found for {} — this shouldn't happen.",
-            format_reference(&parsed)
+            format_references(&references)
         ));
     }
 
     Ok(ScripturePassage {
-        reference: format_reference(&parsed),
+        reference: format_references(&references),
         translation: translation_code.to_string(),
         verses,
         // Public domain — no attribution required, unlike ESV below.
@@ -288,17 +354,22 @@ struct EsvPassageResponse {
 /// `Vec<ScripturePassageVerse>` shape the local KJV sample and the rest of the app already
 /// use; footnotes/headings/references are excluded since this app displays verse text only.
 pub async fn resolve_esv(reference_text: &str, api_key: &str) -> Result<ScripturePassage, String> {
-    let parsed = parse_reference(reference_text)
-        .filter(is_valid_reference)
-        .ok_or_else(|| format!("\"{reference_text}\" isn't a valid scripture reference."))?;
-    let canonical_reference = format_reference(&parsed);
+    let references = parse_valid_references(reference_text)?;
+    let canonical_reference = format_references(&references);
+
+    // Each range spelled out in full, so nothing hangs on how the API reads "1:1, 26-27; 2:15".
+    let query = references
+        .iter()
+        .map(|reference| format_references(std::slice::from_ref(reference)))
+        .collect::<Vec<_>>()
+        .join(";");
 
     let client = reqwest::Client::new();
     let response = client
         .get("https://api.esv.org/v3/passage/text/")
         .header("Authorization", format!("Token {api_key}"))
         .query(&[
-            ("q", canonical_reference.as_str()),
+            ("q", query.as_str()),
             ("include-passage-references", "false"),
             ("include-verse-numbers", "true"),
             ("include-footnotes", "false"),
@@ -317,12 +388,19 @@ pub async fn resolve_esv(reference_text: &str, api_key: &str) -> Result<Scriptur
         .json()
         .await
         .map_err(|e| format!("Failed to parse the ESV API response: {e}"))?;
-    let text = body
-        .passages
-        .first()
-        .ok_or_else(|| format!("The ESV API returned no text for {canonical_reference}."))?;
+    // One passage back per range asked for. Fewer means part of the reading would silently go
+    // missing from the screen.
+    if body.passages.len() != references.len() {
+        return Err(format!(
+            "The ESV API returned no text for part of {canonical_reference}."
+        ));
+    }
 
-    let verses = parse_bracketed_verses(text);
+    let verses: Vec<ScripturePassageVerse> = body
+        .passages
+        .iter()
+        .flat_map(|text| parse_bracketed_verses(text))
+        .collect();
     if verses.is_empty() {
         return Err(format!(
             "The ESV API returned no verse text for {canonical_reference}."
@@ -439,22 +517,12 @@ where
     Ok(<Option<String> as serde::Deserialize>::deserialize(deserializer)?.unwrap_or_default())
 }
 
-/// Real api.bible fetch (https://scripture.api.bible/docs) for translations beyond the
-/// bundled KJV/ESV — e.g. NIV. `bible_id` is the specific catalog id chosen in Settings (Bible
-/// Translations — see ApiBibleTranslation), since api.bible hosts many editions per language.
-/// `translation_code` is the app's own short label (e.g. "NIV") echoed back into the response,
-/// since api.bible's own abbreviation for the same edition may differ (e.g. "NIV11").
-pub async fn resolve_api_bible(
-    reference_text: &str,
+async fn fetch_api_bible_range(
+    client: &reqwest::Client,
+    parsed: &ScriptureReference,
     bible_id: &str,
-    translation_code: &str,
     api_key: &str,
-) -> Result<ScripturePassage, String> {
-    let parsed = parse_reference(reference_text)
-        .filter(is_valid_reference)
-        .ok_or_else(|| format!("\"{reference_text}\" isn't a valid scripture reference."))?;
-    let canonical_reference = format_reference(&parsed);
-
+) -> Result<ApiBiblePassageData, String> {
     let book_code = osis_book_code(&parsed.book)
         .ok_or_else(|| format!("\"{}\" isn't supported by api.bible yet.", parsed.book))?;
     let passage_id =
@@ -470,7 +538,6 @@ pub async fn resolve_api_bible(
             )
         };
 
-    let client = reqwest::Client::new();
     let url = format!("https://api.scripture.api.bible/v1/bibles/{bible_id}/passages/{passage_id}");
     let response = client
         .get(&url)
@@ -492,22 +559,48 @@ pub async fn resolve_api_bible(
         .json()
         .await
         .map_err(|e| format!("Failed to parse the api.bible response: {e}"))?;
+    Ok(body.data)
+}
 
-    let verses = parse_bracketed_verses(&body.data.content);
-    if verses.is_empty() {
-        return Err(format!(
-            "api.bible returned no verse text for {canonical_reference}."
-        ));
+/// Real api.bible fetch (https://scripture.api.bible/docs) for translations beyond the
+/// bundled KJV/ESV — e.g. NIV. `bible_id` is the specific catalog id chosen in Settings (Bible
+/// Translations — see ApiBibleTranslation), since api.bible hosts many editions per language.
+/// `translation_code` is the app's own short label (e.g. "NIV") echoed back into the response,
+/// since api.bible's own abbreviation for the same edition may differ (e.g. "NIV11").
+pub async fn resolve_api_bible(
+    reference_text: &str,
+    bible_id: &str,
+    translation_code: &str,
+    api_key: &str,
+) -> Result<ScripturePassage, String> {
+    let references = parse_valid_references(reference_text)?;
+    let canonical_reference = format_references(&references);
+
+    let client = reqwest::Client::new();
+    let mut verses = Vec::new();
+    let mut copyright = String::new();
+    for parsed in &references {
+        // A passage id covers one continuous range, so each range is its own request.
+        let data = fetch_api_bible_range(&client, parsed, bible_id, api_key).await?;
+        let range_verses = parse_bracketed_verses(&data.content);
+        if range_verses.is_empty() {
+            return Err(format!(
+                "api.bible returned no verse text for {}.",
+                format_references(std::slice::from_ref(parsed))
+            ));
+        }
+        verses.extend(range_verses);
+        copyright = data.copyright;
     }
 
     Ok(ScripturePassage {
         reference: canonical_reference,
         translation: translation_code.to_string(),
         verses,
-        copyright: if body.data.copyright.trim().is_empty() {
+        copyright: if copyright.trim().is_empty() {
             None
         } else {
-            Some(body.data.copyright)
+            Some(copyright)
         },
     })
 }
@@ -577,6 +670,17 @@ mod tests {
         assert_eq!(get_verse_count("Genesis", 1), 31);
     }
 
+    /// The one range of a reference that has just one.
+    fn parse_reference(text: &str) -> Option<ScriptureReference> {
+        let mut references = parse_references(text)?;
+        assert_eq!(references.len(), 1);
+        references.pop()
+    }
+
+    fn format_reference(reference: &ScriptureReference) -> String {
+        format_references(std::slice::from_ref(reference))
+    }
+
     fn reference(book: &str, sc: u32, sv: u32, ec: u32, ev: u32) -> ScriptureReference {
         ScriptureReference {
             book: book.to_string(),
@@ -625,6 +729,82 @@ mod tests {
             parse_reference("1 Corinthians 13:4-7"),
             Some(reference("1 Corinthians", 13, 4, 13, 7))
         );
+    }
+
+    #[test]
+    fn parses_ranges_of_whole_chapters() {
+        assert_eq!(
+            parse_reference("Isaiah 46-47"),
+            Some(reference("Isaiah", 46, 1, 47, 15))
+        );
+        assert_eq!(
+            parse_reference("Isaiah 39-40:11"),
+            Some(reference("Isaiah", 39, 1, 40, 11))
+        );
+    }
+
+    #[test]
+    fn parses_skipped_verses_and_chapters() {
+        assert_eq!(
+            parse_references("Psalm 118:1, 24-26, 29"),
+            Some(vec![
+                reference("Psalm", 118, 1, 118, 1),
+                reference("Psalm", 118, 24, 118, 26),
+                reference("Psalm", 118, 29, 118, 29),
+            ])
+        );
+        assert_eq!(
+            parse_references("Genesis 1:1, 26-27; 2:15-17"),
+            Some(vec![
+                reference("Genesis", 1, 1, 1, 1),
+                reference("Genesis", 1, 26, 1, 27),
+                reference("Genesis", 2, 15, 2, 17),
+            ])
+        );
+        assert_eq!(
+            parse_references("Psalm 1, 3"),
+            Some(vec![
+                reference("Psalm", 1, 1, 1, 6),
+                reference("Psalm", 3, 1, 3, 8),
+            ])
+        );
+    }
+
+    #[test]
+    fn rejects_unfinished_or_backward_references() {
+        assert_eq!(parse_references("John 3:16,"), None);
+        assert_eq!(parse_references("John 3:"), None);
+        assert_eq!(parse_references("John 3:99999999999"), None);
+        for text in [
+            "Psalm 118:24, 1",
+            "John 3:16-18, 17",
+            "Isaiah 47-46",
+            "Isaiah 0",
+        ] {
+            assert!(
+                !are_valid_references(&parse_references(text).unwrap()),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn formats_references_canonically_and_reversibly() {
+        for (typed, canonical) in [
+            ("psalms 118:1,24\u{2013}26,29", "Psalm 118:1, 24-26, 29"),
+            (
+                "Genesis 1:1, 1:26-27; 2:15-17",
+                "Genesis 1:1, 26-27; 2:15-17",
+            ),
+            ("Isaiah 46:1-47:15", "Isaiah 46-47"),
+            ("Isaiah 39-40:11, 13", "Isaiah 39:1-40:11, 13"),
+            ("Psalm 1, 3", "Psalm 1; 3"),
+            ("John 3:16, 18-4:2; 5", "John 3:16, 18-4:2; 5"),
+        ] {
+            let parsed = parse_references(typed).unwrap();
+            assert_eq!(format_references(&parsed), canonical);
+            assert_eq!(parse_references(canonical), Some(parsed));
+        }
     }
 
     #[test]
@@ -708,6 +888,21 @@ mod tests {
     }
 
     #[test]
+    fn resolves_a_range_crossing_chapters_in_reading_order() {
+        let passage = resolve("John 3:35-4:2", "KJV").unwrap();
+        let numbers: Vec<u32> = passage.verses.iter().map(|v| v.number).collect();
+        assert_eq!(numbers, [35, 36, 1, 2]);
+    }
+
+    #[test]
+    fn resolves_only_the_verses_a_reference_names() {
+        let passage = resolve("Psalm 118:1, 24-26, 29", "KJV").unwrap();
+        assert_eq!(passage.reference, "Psalm 118:1, 24-26, 29");
+        let numbers: Vec<u32> = passage.verses.iter().map(|v| v.number).collect();
+        assert_eq!(numbers, [1, 24, 25, 26, 29]);
+    }
+
+    #[test]
     fn bracketed_api_verses_remove_internal_line_breaks_and_extra_whitespace() {
         let verses = parse_bracketed_verses(
             "[12] saying with a loud voice,\r\n\r\nWorthy is the Lamb\twho was slain,\n\
@@ -771,6 +966,25 @@ mod tests {
         assert!(!passage.verses[1].text.contains('['));
     }
 
+    /// Same real API: a passage per range, and chapters in reading order.
+    #[tokio::test]
+    #[ignore]
+    async fn resolve_esv_fetches_every_range_of_a_real_reference() {
+        let _ = dotenvy::dotenv();
+        let _ = dotenvy::from_filename("../.env");
+        let api_key =
+            std::env::var("ESV_API_KEY").expect("ESV_API_KEY must be set to run this test");
+        for (text, expected) in [
+            ("Psalm 118:1, 24-26, 29", vec![1, 24, 25, 26, 29]),
+            ("Genesis 1:1, 26-27; 2:15-17", vec![1, 26, 27, 15, 16, 17]),
+            ("Isaiah 46-47", (1..=13).chain(1..=15).collect()),
+        ] {
+            let passage = resolve_esv(text, &api_key).await.unwrap();
+            let numbers: Vec<u32> = passage.verses.iter().map(|v| v.number).collect();
+            assert_eq!(numbers, expected, "{text}");
+        }
+    }
+
     #[test]
     fn osis_book_code_covers_every_book_in_the_reference_table() {
         for book in get_book_names() {
@@ -800,6 +1014,25 @@ mod tests {
         assert_eq!(passage.verses.len(), 2);
         assert_eq!(passage.verses[0].number, 16);
         assert!(!passage.verses[0].text.contains('['));
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn resolve_api_bible_fetches_every_range_of_a_real_reference() {
+        let _ = dotenvy::dotenv();
+        let _ = dotenvy::from_filename("../.env");
+        let api_key =
+            std::env::var("API_BIBLE_KEY").expect("API_BIBLE_KEY must be set to run this test");
+        let passage = resolve_api_bible(
+            "Psalm 118:1, 24-26, 29",
+            "78a9f6124f344018-01",
+            "NIV",
+            &api_key,
+        )
+        .await
+        .unwrap();
+        let numbers: Vec<u32> = passage.verses.iter().map(|v| v.number).collect();
+        assert_eq!(numbers, [1, 24, 25, 26, 29]);
     }
 
     #[tokio::test]

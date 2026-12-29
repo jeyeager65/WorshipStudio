@@ -20,6 +20,7 @@ import BrandingSection from '@/components/settings/BrandingSection.vue'
 import AboutSection from '@/components/settings/AboutSection.vue'
 import DisplaySetupSection from '@/components/settings/DisplaySetupSection.vue'
 import FontSizesSection from '@/components/settings/FontSizesSection.vue'
+import PresentingSection from '@/components/settings/PresentingSection.vue'
 import ExternalAppsSection from '@/components/settings/ExternalAppsSection.vue'
 import RemoteControlSection from '@/components/settings/RemoteControlSection.vue'
 import BibleTranslationsSection from '@/components/settings/BibleTranslationsSection.vue'
@@ -94,6 +95,7 @@ type Section =
   | 'branding'
   | 'display'
   | 'font-sizes'
+  | 'presenting'
   | 'service-types'
   | 'collections'
   | 'bible-translations'
@@ -113,6 +115,7 @@ const sections: { key: Section; label: string; group: string }[] = [
   { key: 'branding', label: 'Branding', group: 'Appearance & Displays' },
   { key: 'display', label: 'Display Setup', group: 'Appearance & Displays' },
   { key: 'font-sizes', label: 'Text Sizing', group: 'Appearance & Displays' },
+  { key: 'presenting', label: 'Presenting', group: 'Appearance & Displays' },
   // Profile CRUD (name, launch mode, key commands, ...) is shared/synced data and works on
   // every adapter — always shown, unlike Remote Control below, which needs a real Tauri-only
   // capability to be worth showing at all. Only the per-machine executable path (this section's
@@ -150,6 +153,7 @@ const sectionIcons: Record<Section, string> = {
   branding: 'mdi-palette-swatch-outline',
   display: 'mdi-monitor-multiple',
   'font-sizes': 'mdi-format-size',
+  presenting: 'mdi-presentation-play',
   'external-apps': 'mdi-open-in-new',
   'remote-control': 'mdi-cellphone-link',
   collections: 'mdi-bookshelf',
@@ -165,6 +169,7 @@ const sectionDescriptions: Record<Section, string> = {
   branding: 'Set the church identity used across reports, themes, and exported documents.',
   display: 'Assign connected monitors to operator and audience responsibilities.',
   'font-sizes': 'Set the typography ranges used when content is fitted to audience slides.',
+  presenting: 'Choose how Next and Previous move through a service.',
   'external-apps': 'Configure reliable handoffs to PowerPoint, VLC, and other presentation tools.',
   'remote-control': 'Pair phones and tablets that can monitor or control the live presentation.',
   collections: 'Manage the songbooks and collections available when cataloging songs.',
@@ -414,6 +419,7 @@ async function saveSettings() {
       <BrandingSection v-show="activeSection === 'branding'" />
       <DisplaySetupSection v-show="activeSection === 'display'" />
       <FontSizesSection v-show="activeSection === 'font-sizes'" />
+      <PresentingSection v-show="activeSection === 'presenting'" />
       <ExternalAppsSection v-show="activeSection === 'external-apps'" />
       <RemoteControlSection
         v-if="getAdapter().kind === 'tauri'"

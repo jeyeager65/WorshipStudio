@@ -13,6 +13,7 @@ interface LabelledSlide {
   verseRange?: string
   verseBook?: string
   passagePart?: string
+  blank?: 'before' | 'after'
 }
 
 /** A slide's part on its own, as the operator sees it: "Chorus", or a scripture page's own
@@ -29,6 +30,7 @@ export function slidePartLabel(slide: LabelledSlide): string {
  * exact string (LiveSlideContent.slideLabel carries it there).
  */
 export function operatorSlideLabel(slide: LabelledSlide): string {
+  if (slide.blank) return `Blank ${slide.blank} ${slide.itemLabel}`
   if (slide.verseRange) {
     return slide.passagePart ? `${slide.itemLabel} (${slide.passagePart})` : slide.itemLabel
   }

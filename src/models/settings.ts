@@ -123,6 +123,13 @@ export interface LibrarySettings {
     bibleId: string
   }[]
   defaultTranslationCode?: string
+  /** Show a passage's page number on the audience display, separately for each way of showing a
+   *  passage. Off when absent. The bulletin always prints it. */
+  showPageNumberOnFullText?: boolean
+  showPageNumberOnReferenceOnly?: boolean
+  /** Stop on a blank between service items, and at the start and end of the service, while
+   *  presenting (see withBlanks). On when absent (filled in by the settings store). */
+  blankBetweenItems?: boolean
   mediaMaxSyncedFileSizeMb: number
   /** Every auto-fit/fixed slide typography range in one place — purely a readability grouping
    *  (see `FontSizesPx`'s own doc comment), no behavior or semantics change from when these were

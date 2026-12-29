@@ -153,7 +153,16 @@ describe('flattenService', () => {
 
     // No matching definition (e.g. the collection was since deleted) -- falls back to the raw
     // id rather than a blank/broken footer.
-    const withoutDefinition = flattenService(service, new Map([['song-1', song]]), undefined, undefined, undefined, undefined, undefined, [])
+    const withoutDefinition = flattenService(
+      service,
+      new Map([['song-1', song]]),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+    )
     expect(withoutDefinition[0].footerText).toBe('collection-1 #184')
   })
 
@@ -561,12 +570,16 @@ describe('flattenService — scripture', () => {
     // of the joined text — confirm it stays correctly split up across the page boundaries this
     // split produces, not just on a single-slide passage.
     const segmentNumbers = flat.flatMap(
-      (s) => s.verseSegments?.filter((seg) => seg.type === 'number').map((seg) => Number(seg.value)) ?? [],
+      (s) =>
+        s.verseSegments?.filter((seg) => seg.type === 'number').map((seg) => Number(seg.value)) ??
+        [],
     )
     expect(segmentNumbers).toEqual(longVerses.map((v) => v.number))
     for (const slide of flat) {
       expect(slide.verseSegments?.map((seg) => seg.type)).toEqual(
-        Array.from({ length: slide.verseSegments?.length ?? 0 }, (_, i) => (i % 2 === 0 ? 'number' : 'text')),
+        Array.from({ length: slide.verseSegments?.length ?? 0 }, (_, i) =>
+          i % 2 === 0 ? 'number' : 'text',
+        ),
       )
     }
   })
@@ -611,6 +624,36 @@ describe('flattenService — scripture', () => {
       ['John', 0],
       ['Acts', 1],
       ['Romans', 2],
+    ])
+  })
+
+  it("carries each passage's own page number onto its slides", () => {
+    const passage = { translation: 'KJV', displayMode: 'reference-only' as const }
+    const service = makeService({
+      items: [
+        {
+          id: 'item-1',
+          type: 'scripture',
+          reference: 'John 8:12-32',
+          pageNumber: '894',
+          ...passage,
+        },
+        {
+          id: 'item-2',
+          type: 'sermon',
+          mainPassageId: 'p1',
+          outline: [],
+          passages: [
+            { id: 'p1', reference: 'Isaiah 50:4-11', pageNumber: '611', ...passage },
+            { id: 'p2', reference: 'Romans 8:28', ...passage },
+          ],
+        },
+      ],
+    })
+    expect(flattenService(service, new Map()).map((slide) => slide.pageNumber)).toEqual([
+      '894',
+      '611',
+      undefined,
     ])
   })
 
@@ -666,7 +709,9 @@ describe('flattenService — scripture', () => {
 describe('flattenService — scripture page verse ranges', () => {
   function pagesOf(reference: string, verses: { number: number; text: string }[]) {
     const service = makeService({
-      items: [{ id: 'item-1', type: 'scripture', reference, translation: 'ESV', displayMode: 'full' }],
+      items: [
+        { id: 'item-1', type: 'scripture', reference, translation: 'ESV', displayMode: 'full' },
+      ],
     })
     return flattenService(
       service,
@@ -703,6 +748,60 @@ describe('flattenService — scripture page verse ranges', () => {
       { number: 2, text: '(although Jesus himself did not baptize...' },
     ])
     expect(page!.verseRange).toBe('3:35–4:2')
+  })
+
+  it('names only the verses a page holds when the reference skips some', () => {
+    const [page] = pagesOf(
+      'Genesis 1:1, 26-27; 2:15',
+      [1, 26, 27, 15].map((number) => ({ number, text: 'And God...' })),
+    )
+    expect(page!.verseRange).toBe('1:1, 26–27; 2:15')
+  })
+
+  describe('audience header', () => {
+    /** One verse per page. */
+    const headers = (reference: string, numbers: number[]) => {
+      const pages = pagesOf(
+        reference,
+        numbers.map((number) => ({ number, text: 'And he went into Galilee '.repeat(40) })),
+      )
+      expect(pages).toHaveLength(numbers.length)
+      // The operator's name for every page is still the whole passage.
+      for (const page of pages) expect(page.itemLabel).toBe(reference)
+      return pages.map((page) => page.audienceLabel)
+    }
+
+    it('names the section of the passage a page is in, not its verses', () => {
+      expect(headers('John 3:16-17; 4; 5:3', [16, 17, 1, 2, 3, 3])).toEqual([
+        'John 3:16-17',
+        'John 3:16-17',
+        'John 4',
+        'John 4',
+        'John 4',
+        'John 5:3',
+      ])
+    })
+
+    it('divides a continuous run by chapter', () => {
+      expect(headers('John 3:35-4:2', [35, 36, 1, 2])).toEqual([
+        'John 3:35-36',
+        'John 3:35-36',
+        'John 4:1-2',
+        'John 4:1-2',
+      ])
+    })
+
+    it('covers both chapters on a page that holds verses from each', () => {
+      const [page] = pagesOf(
+        'John 3:35-4:2',
+        [35, 36, 1, 2].map((number) => ({ number, text: 'Short' })),
+      )
+      expect(page!.audienceLabel).toBe('John 3:35-4:2')
+    })
+
+    it('leaves a passage within one chapter alone', () => {
+      expect(headers('Psalm 118:1, 24', [1, 24])).toEqual([undefined, undefined])
+    })
   })
 })
 

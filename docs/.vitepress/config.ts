@@ -55,7 +55,10 @@ export default defineConfig({
   // `base` resolves correctly in both.
 
   themeConfig: {
-    nav: [{ text: 'Help Home', link: '/' }],
+    nav: [
+      { text: 'Help Home', link: '/' },
+      { text: 'Video Tutorials', link: '/tutorials' },
+    ],
 
     // Grouped by workflow (what someone's trying to do) rather than mirroring the app's own
     // left-nav layout (which groups by "primary vs. design vs. utility" for icon real estate,
@@ -63,6 +66,7 @@ export default defineConfig({
     sidebar: [
       { text: 'Installation', link: '/installation' },
       { text: 'Getting Started', link: '/getting-started' },
+      { text: 'Video Tutorials', link: '/tutorials' },
       // Top level, above the task groups: it is what someone opens after being told an update is
       // available, and the update prompt links straight to it (see App.vue's openHelp call).
       { text: "What's New", link: '/whats-new' },

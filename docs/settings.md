@@ -36,6 +36,8 @@ where it matters, what changing it affects elsewhere.
   [reports](/reports), and as the `brand-primary`/`brand-secondary` background options in themes.
 - **Display Setup** — see [below](#display-setup).
 - **Text Sizing** — see [below](#text-sizing).
+- **Presenting** — one switch, on by default: **Add a blank slide between service items**. It
+  applies to the whole church. See [Presenting](/presenting#a-blank-between-items).
 - **External Apps** *(Windows only)* — profiles for handing off to another program mid-service,
   such as a video player, including the keys Worship Studio sends it. See
   [Presenting](/presenting).
@@ -91,6 +93,10 @@ device that syncs. Add it once and your tablet has it too.
 
 Whichever translation you set as the default is pre-filled on new scripture items; any item can
 override it.
+
+**Page numbers** chooses whether a passage's [page number](/scripture#page-numbers) shows on Full
+Text slides, Reference Only slides, both or neither. Both are off to begin with, and the choice is
+shared with every device that syncs. The bulletin always prints the number.
 
 ## Local data folder
 

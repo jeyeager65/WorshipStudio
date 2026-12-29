@@ -16,6 +16,25 @@ Whichever you set as the default is pre-filled on every new scripture item, and 
 override it. The key is stored in your library, so it's shared with every device that syncs —
 you only enter it once.
 
+## Typing a reference
+
+| Type | To get |
+| --- | --- |
+| `John 3:16` or `John 3:16-17` | A verse, or a run of verses |
+| `Psalm 23` or `Isaiah 46-47` | Whole chapters |
+| `John 3:16-4:2` or `Isaiah 39-40:11` | A run that crosses into another chapter |
+| `Psalm 118:1, 24-26, 29` | Only those verses, skipping the ones between |
+| `Genesis 1:1, 26-27; 2:15-17` | Verses from several chapters, with a semicolon before each new chapter |
+
+Everything in one reference comes from the same book, in the order it appears there. For a reading
+from two books, add an item for each. **Choose Fields** builds a single run of verses; type the
+reference to skip some.
+
+::: warning Update every computer first
+A computer running version 0.9.1 or earlier can't show whole-chapter ranges or skipped verses.
+Update every computer that opens your library before you use them in a service.
+:::
+
 ## Two ways to show a passage
 
 Each scripture item — and each sermon passage — is either **Full Text** or **Reference Only**.
@@ -32,7 +51,10 @@ never mid-verse, and the resulting pages are what Previous/Next steps through. Y
 paginate anything by hand.
 
 The congregation sees the whole passage in the header and the translation in the footer on every
-page. Which verses each page holds is shown to you instead: the transport bar gives the passage
+page. When a passage covers more than one chapter, the header gives just the part being read, so people
+can tell which chapter they're in: `John 3:16-17; 4; 5:3` is headed `John 3:16-17`, then `John 4`,
+then `John 5:3`. Which verses each page holds is always
+shown to you: the transport bar gives the passage
 with the live page's verses after it (`Romans 8:28-39 (31–35)`), Next says which verses come up
 (`8:36–39`, with the book too where the bar is wide enough), and each page's row in the workspace
 is labelled with its verses.
@@ -62,6 +84,24 @@ Its size is configured separately from full text, under **wayfinding** in
 Nothing says a service has to pick one. A call to worship the leader reads aloud works well as
 full text; the sermon passage people are asked to turn to works well as Reference Only. Set them
 per item.
+:::
+
+## Page numbers
+
+If your church gives the page a passage is on, type it in **Page Number** beside the reference:
+`611`, or `610-611`. The [bulletin](/bulletin) prints it after the reference, as
+`Isaiah 50:4-11 (p. 611)`.
+
+It can show on screen too, with a separate switch for each kind of slide in
+[Settings → Bible Translations](/settings):
+
+- **Show on Full Text slides** adds it to the header, after the reference.
+- **Show on Reference Only slides** adds it in red to the bar along the bottom.
+
+The number doesn't follow the passage: if you change the reference, change the page as well.
+
+::: warning Update every computer first
+A computer running version 0.9.1 or earlier removes page numbers from any service it saves.
 :::
 
 ## If a reference doesn't resolve

@@ -1,53 +1,80 @@
 describe('Assignments', () => {
-  // Intermittently fails adding roles via Settings — confirmed NOT a simple off-screen/scroll
-  // issue (tried scrollIntoView on the assignments page's own role controls, didn't fix it) and
-  // NOT a concurrent-write conflict with a live app instance (confirmed no other instance was
-  // running). The actual failure point is earlier, in the add-role flow itself (an intermittent
-  // "element not currently interactable" during setValue on the new-role input), not yet
-  // root-caused. Still skipped after the People/Assignments/role-groups rework (renamed from
-  // "Volunteer Roster") — that rework didn't touch the underlying flakiness, only the naming.
-  it.skip('adds a person, assigns them to two roles, and flags the conflict', async () => {
+  // Fields are found by their own label or button rather than by position on the page: adding a
+  // category brings a whole new set of fields into view, so "the second input" changes meaning
+  // partway through.
+  const roleBlock = (name) =>
+    $(
+      `//article[contains(@class, "role-block")][.//div[contains(@class, "role-title")][normalize-space()="${name}"]]`,
+    )
+
+  const fieldLabelled = async (label, scope = '') => {
+    const el = await $(
+      `${scope}//div[contains(concat(" ", @class, " "), " v-input ")][.//label[normalize-space()="${label}"]]//input`,
+    )
+    await el.waitForDisplayed({ timeout: 10000 })
+    return el
+  }
+
+  // Vuetify keeps a closing menu in the page while it fades, so wait for it to go before the next
+  // one opens — otherwise its options can be mistaken for the new menu's.
+  const chooseFrom = async (select, optionText) => {
+    await select.scrollIntoView({ block: 'center' })
+    await select.click()
+    const option = await $('.v-menu.v-overlay--active').$(`.v-list-item*=${optionText}`)
+    await option.waitForClickable({ timeout: 10000 })
+    await option.click()
+    await $('.v-menu.v-overlay--active').waitForExist({ timeout: 10000, reverse: true })
+  }
+
+  const saveAndWait = async () => {
+    const saveBtn = await $('button*=Save')
+    await saveBtn.waitForClickable({ timeout: 15000 })
+    await saveBtn.click()
+    await saveBtn.waitForEnabled({ timeout: 10000, reverse: true })
+  }
+
+  const openAssignments = async () => {
+    const link = await $('a*=Assignments')
+    await link.waitForClickable({ timeout: 15000 })
+    await link.click()
+    await $('h1=Assignments').waitForDisplayed({ timeout: 10000 })
+  }
+
+  it('adds roles and a person, flags a double-booking, and keeps the roster after saving', async () => {
     // First launch on a fresh (or pre-existing-but-never-flagged) profile redirects to the
     // setup wizard (App.vue) — see smoke.spec.js's identical guard.
     const skipLink = await $('button*=Skip setup')
     if (await skipLink.isExisting()) await skipLink.click()
 
-    // Make sure at least two roles exist to assign against, under a fresh category.
-    const settingsNav = await $('a[href="#/settings"]')
-    await settingsNav.waitForExist({ timeout: 15000 })
-    await settingsNav.click()
+    // Two roles to assign against, in a category of their own.
+    const rolesNav = await $('a[href="#/roles"]')
+    await rolesNav.waitForClickable({ timeout: 15000 })
+    await rolesNav.click()
 
-    const rolesSection = await $('.v-list-item*=Roles')
-    await rolesSection.waitForExist({ timeout: 10000 })
-    await rolesSection.click()
-
-    const categoryInput = await $('.settings-content input')
-    await categoryInput.waitForExist({ timeout: 10000 })
-    const addCategoryBtn = await $('.settings-content button')
-    await categoryInput.setValue('E2E Test')
+    const newCategory = await fieldLabelled('New category')
+    await newCategory.setValue('E2E Test')
+    const addCategoryBtn = await $('button[aria-label="Add role category"]')
+    await addCategoryBtn.waitForClickable({ timeout: 5000 })
     await addCategoryBtn.click()
+    const category = await $('.category-item*=E2E Test')
+    await category.waitForClickable({ timeout: 10000 })
+    await category.click()
+    await $('.role-editor').$('h3=E2E Test').waitForDisplayed({ timeout: 10000 })
 
-    const roleInput = await $$('.settings-content input')[1]
-    const addRoleBtn = await $$('.settings-content button')[1]
-    await roleInput.setValue('E2E Piano')
-    await addRoleBtn.click()
-    await roleInput.setValue('E2E Vocals')
-    await addRoleBtn.click()
+    for (const role of ['E2E Piano', 'E2E Vocals']) {
+      const newRole = await fieldLabelled('New role')
+      await newRole.setValue(role)
+      const addRoleBtn = await $('.role-add-row button')
+      await addRoleBtn.waitForClickable({ timeout: 5000 })
+      await addRoleBtn.click()
+      await $(`.role-row*=${role}`).waitForExist({ timeout: 10000 })
+    }
 
-    const saveBtn = await $('button*=Save')
-    await saveBtn.waitForClickable({ timeout: 10000 })
-    await saveBtn.click()
-    // Confirms the async save round-trip actually finished (not just that the click
-    // dispatched) before navigating away — otherwise the assignments page's own fresh
-    // getLibrarySettings() read could race a save still in flight.
-    const savedText = await $('span*=All changes saved')
-    await savedText.waitForExist({ timeout: 10000 })
-
-    // Create a fresh service to open its assignments from.
+    // A fresh service to open the assignments from.
     const homeNav = await $('a[href="#/"]')
     await homeNav.click()
-    const createLink = await $('a*=Create New Service')
-    await createLink.waitForExist({ timeout: 10000 })
+    const createLink = await $('a*=Create Service')
+    await createLink.waitForClickable({ timeout: 10000 })
     await createLink.click()
     const submit = await $('button*=Create & Open Service')
     await submit.waitForClickable({ timeout: 10000 })
@@ -55,64 +82,56 @@ describe('Assignments', () => {
 
     // A freshly created service is a draft (unsaved) until Save is pressed — save it first so
     // navigating to Assignments doesn't hit the "unsaved changes" confirm dialog.
-    const workspaceSaveBtn = await $('button*=Save')
-    await workspaceSaveBtn.waitForClickable({ timeout: 15000 })
-    await workspaceSaveBtn.click()
+    await saveAndWait()
+    await openAssignments()
 
-    const assignmentsLink = await $('a*=Assignments')
-    await assignmentsLink.waitForExist({ timeout: 15000 })
-    await assignmentsLink.click()
-
-    const assignmentsHeading = await $('h1*=Assignments')
-    await assignmentsHeading.waitForExist({ timeout: 10000 })
-
-    // Add a person to assign.
-    const addPersonBtn = await $('button*=New Person')
-    await addPersonBtn.waitForClickable({ timeout: 10000 })
-    await addPersonBtn.click()
-    const firstNameField = await $('.v-dialog input')
-    await firstNameField.waitForExist({ timeout: 10000 })
-    await firstNameField.setValue('Ashley')
-    const lastNameField = await $$('.v-dialog input')[1]
-    await lastNameField.setValue('E2ETest')
+    const newPersonBtn = await $('button*=New Person')
+    await newPersonBtn.waitForClickable({ timeout: 10000 })
+    await newPersonBtn.click()
+    const inDialog = '//div[contains(@class, "person-dialog-card")]'
+    const firstName = await fieldLabelled('First Name', inDialog)
+    await firstName.setValue('Ashley')
+    const lastName = await fieldLabelled('Last Name', inDialog)
+    await lastName.setValue('E2ETest')
     const savePersonBtn = await $('button*=Save Person')
-    await savePersonBtn.waitForClickable({ timeout: 10000 })
     await savePersonBtn.click()
+    await $('.person-dialog-card').waitForDisplayed({ timeout: 10000, reverse: true })
 
-    // Add both roles to this service via the grouped "+ Add Role" picker, one at a time.
-    const addRoleSelect = await $('.v-select*=Add Role')
-    await addRoleSelect.scrollIntoView()
-    await addRoleSelect.click()
-    const pianoOption = await $('.v-list-item*=E2E Piano')
-    await pianoOption.waitForClickable({ timeout: 10000 })
-    await pianoOption.click()
-    await addRoleSelect.click()
-    const vocalsOption = await $('.v-list-item*=E2E Vocals')
-    await vocalsOption.waitForClickable({ timeout: 10000 })
-    await vocalsOption.click()
-
-    // Assign Ashley to both new roles — a real double-booking, which should be flagged.
-    const personSelects = await $$('.assignment-row .v-select')
-    for (const select of personSelects) {
-      await select.click()
-      const option = await $('.v-list-item*=Ashley E2ETest')
-      await option.waitForClickable({ timeout: 10000 })
-      await option.click()
+    const addRoleSelect = await $('.assignments-sidebar .v-select')
+    for (const role of ['E2E Piano', 'E2E Vocals']) {
+      await chooseFrom(addRoleSelect, role)
+      await roleBlock(role).waitForExist({ timeout: 10000 })
     }
 
-    const conflictBadge = await $('.v-chip*=CONFLICT')
-    await conflictBadge.waitForExist({ timeout: 10000 })
-    await expect(conflictBadge).toBeExisting()
+    // One role is fine; the second is a real double-booking, which should be flagged on both.
+    await chooseFrom(await roleBlock('E2E Piano').$('.v-select'), 'Ashley E2ETest')
+    await expect($('.v-chip*=CONFLICT')).not.toBeExisting()
+    await chooseFrom(await roleBlock('E2E Vocals').$('.v-select'), 'Ashley E2ETest')
+    await $('div*=Double-booking to review').waitForExist({ timeout: 10000 })
+    for (const role of ['E2E Piano', 'E2E Vocals']) {
+      await expect(roleBlock(role).$('.v-chip*=CONFLICT')).toBeExisting()
+    }
 
-    // Email compose never actually sends — verify the honest "not sent" message shows.
-    const sendBtn = await $('button*=Send Assignments by Email')
-    await sendBtn.waitForClickable({ timeout: 10000 })
-    await sendBtn.click()
-    const dialogSendBtn = await $('button=Send')
-    await dialogSendBtn.waitForClickable({ timeout: 10000 })
-    await dialogSendBtn.click()
-    const notSentAlert = await $('div*=Not sent')
-    await notSentAlert.waitForExist({ timeout: 10000 })
-    await expect(notSentAlert).toBeExisting()
+    // Sharing hands the draft to whatever mail program the computer has, so stop short of that:
+    // the dialog should name the assigned person as having no email address, and then close.
+    const shareBtn = await $('button*=Share Assignments')
+    await shareBtn.waitForClickable({ timeout: 10000 })
+    await shareBtn.click()
+    await $('.share-dialog').$('.v-alert*=Ashley E2ETest').waitForDisplayed({ timeout: 10000 })
+    const closeShareBtn = await $('.share-dialog button[aria-label="Close"]')
+    await closeShareBtn.click()
+    await $('.share-dialog').waitForDisplayed({ timeout: 10000, reverse: true })
+
+    // Saved, left and reopened, the roster is still there.
+    await saveAndWait()
+    const backLink = await $('a*=Back to Service')
+    await backLink.waitForClickable({ timeout: 10000 })
+    await backLink.click()
+    await openAssignments()
+    for (const role of ['E2E Piano', 'E2E Vocals']) {
+      await expect(roleBlock(role).$('.v-select')).toHaveText(
+        expect.stringContaining('Ashley E2ETest'),
+      )
+    }
   })
 })

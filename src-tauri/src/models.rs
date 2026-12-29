@@ -128,6 +128,8 @@ pub struct SermonPassage {
     pub reference: String,
     pub translation: String,
     pub display_mode: DisplayMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_number: Option<String>,
 }
 
 /// One ordered, presentable step after a sermon's main passage. It refers to the canonical
@@ -158,6 +160,9 @@ pub enum ServiceItemContent {
         reference: String,
         translation: String,
         display_mode: DisplayMode,
+        /// The page the passage is on in the congregation's Bibles, "611" or "610-611".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page_number: Option<String>,
     },
     SlideRef {
         slide_id: String,
@@ -320,6 +325,8 @@ pub struct Person {
 #[serde(rename_all = "camelCase")]
 pub struct Announcement {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_date: Option<String>,
@@ -331,6 +338,8 @@ pub struct Announcement {
     pub show_from: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub show_until: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_order: Option<i64>,
     pub updated_at: String,
     pub updated_by_device: String,
 }
@@ -816,6 +825,15 @@ pub struct LibrarySettings {
     pub api_bible_translations: Vec<ApiBibleTranslation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_translation_code: Option<String>,
+    /// Show a passage's page number on the audience display, separately for each way of showing a
+    /// passage. The bulletin always prints it.
+    #[serde(default)]
+    pub show_page_number_on_full_text: bool,
+    #[serde(default)]
+    pub show_page_number_on_reference_only: bool,
+    /// Stop on a blank between service items while presenting. On for a library that has never set it.
+    #[serde(default = "default_blank_between_items")]
+    pub blank_between_items: bool,
     pub media_max_synced_file_size_mb: u32,
     /// Every auto-fit/fixed slide typography range in one place — purely a readability grouping
     /// (see `FontSizesPx`'s own doc comment), no behavior or semantics change from when these
@@ -990,6 +1008,10 @@ pub struct BulletinPage2 {
     pub announcements: BulletinAnnouncements,
     #[serde(default = "default_bulletin_serving_schedule")]
     pub serving_schedule: BulletinServingSchedule,
+}
+
+fn default_blank_between_items() -> bool {
+    true
 }
 
 fn default_bulletin_true() -> bool {
@@ -1257,6 +1279,8 @@ pub struct LiveSlideContent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bible_progress: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub media: Option<LiveMediaRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_range: Option<FontRange>,
@@ -1309,6 +1333,7 @@ mod tests {
             wayfinding_min_font_size_px: Some(56.0),
             wayfinding_max_font_size_px: Some(150.0),
             bible_progress: Some(0.42),
+            page_label: Some("Page 611".to_string()),
             ..Default::default()
         };
         let json = serde_json::to_string(&content).unwrap();
@@ -1323,6 +1348,7 @@ mod tests {
         assert_eq!(round_tripped.wayfinding_min_font_size_px, Some(56.0));
         assert_eq!(round_tripped.wayfinding_max_font_size_px, Some(150.0));
         assert_eq!(round_tripped.bible_progress, Some(0.42));
+        assert_eq!(round_tripped.page_label.as_deref(), Some("Page 611"));
         assert_eq!(
             round_tripped.slide_label.as_deref(),
             Some("Amazing Grace — Chorus")
@@ -1354,6 +1380,24 @@ mod tests {
         assert_eq!(settings.font_sizes_px.slide.footer, 48);
         assert_eq!(settings.font_sizes_px.wayfinding.min, 56);
         assert_eq!(settings.font_sizes_px.wayfinding.max, 150);
+        assert!(!settings.show_page_number_on_full_text);
+        assert!(!settings.show_page_number_on_reference_only);
+        assert!(settings.blank_between_items);
+    }
+
+    #[test]
+    fn page_numbers_survive_a_save_and_stay_out_of_files_that_have_none() {
+        let json = r#"[
+            {"id":"a","type":"scripture","reference":"John 8:12-32","translation":"ESV","displayMode":"full","pageNumber":"894"},
+            {"id":"b","type":"sermon","mainPassageId":"p","passages":[
+                {"id":"p","reference":"Isaiah 50:4-11","translation":"ESV","displayMode":"reference-only","pageNumber":"611"}]},
+            {"id":"c","type":"scripture","reference":"Psalm 1","translation":"ESV","displayMode":"full"}
+        ]"#;
+        let items: Vec<ServiceItem> = serde_json::from_str(json).unwrap();
+        let saved = serde_json::to_value(&items).unwrap();
+        assert_eq!(saved[0]["pageNumber"], "894");
+        assert_eq!(saved[1]["passages"][0]["pageNumber"], "611");
+        assert!(saved[2].get("pageNumber").is_none());
     }
 
     #[test]

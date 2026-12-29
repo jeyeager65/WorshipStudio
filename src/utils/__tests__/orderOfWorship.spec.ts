@@ -414,7 +414,7 @@ describe('buildOrderOfWorship', () => {
     expect(doc.lines[0]).toMatchObject({ role: 'Worship Through the Word', note: 'Mark 5:1-20' })
   })
 
-  it("a sermon's own bulletinNote overrides the main passage as the note, but the title still shows as the heading", () => {
+  it("a sermon's own bulletinNote follows the main passage, and the title still shows as the heading", () => {
     const service = baseService({
       items: [
         {
@@ -433,7 +433,7 @@ describe('buildOrderOfWorship', () => {
     const doc = buildOrderOfWorship(service, songs, slides, new Map())
     expect(doc.lines[0]).toMatchObject({
       role: 'From Chained to Commissioned',
-      note: 'Custom note',
+      note: 'Mark 5:1-20 · Custom note',
     })
   })
 
@@ -479,6 +479,83 @@ describe('buildOrderOfWorship', () => {
     expect(doc.lines[0]).toMatchObject({
       role: 'Worship Through the Word',
       note: 'Mark 5:1-20',
+    })
+  })
+
+  describe('page numbers', () => {
+    const sermonLine = (note?: string, pageNumber?: string, bulletinLabel?: string) =>
+      buildOrderOfWorship(
+        baseService({
+          items: [
+            {
+              id: 'item-1',
+              type: 'sermon',
+              title: 'Revive Us Again',
+              bulletinLabel,
+              passages: [
+                {
+                  id: 'p1',
+                  reference: 'Isaiah 42:18-43:21',
+                  translation: 'ESV',
+                  displayMode: 'full',
+                  pageNumber,
+                },
+              ],
+              mainPassageId: 'p1',
+              outline: [],
+              bulletinNote: note,
+            },
+          ],
+        }),
+        songs,
+        slides,
+        new Map(),
+      ).lines[0]!.note
+
+    it('prints after a scripture reading, leaving the note for other instructions', () => {
+      const doc = buildOrderOfWorship(
+        baseService({
+          items: [
+            {
+              id: 'item-1',
+              type: 'scripture',
+              reference: 'John 8:12-32',
+              translation: 'ESV',
+              displayMode: 'full',
+              pageNumber: '894',
+              bulletinNote: '(remain seated)',
+            },
+          ],
+        }),
+        songs,
+        slides,
+        new Map(),
+      )
+      expect(doc.lines[0]).toMatchObject({
+        text: 'John 8:12-32 (p. 894)',
+        note: '(remain seated)',
+      })
+    })
+
+    it("prints after the sermon's passage", () => {
+      expect(sermonLine(undefined, '603')).toBe('Isaiah 42:18-43:21 (p. 603)')
+      expect(sermonLine(undefined, '603', 'Worship Through the Word')).toBe(
+        'Revive Us Again · Isaiah 42:18-43:21 (p. 603)',
+      )
+    })
+
+    it('keeps the passage when the sermon note is only a page number', () => {
+      expect(sermonLine('(p. 603)')).toBe('Isaiah 42:18-43:21 (p. 603)')
+      expect(sermonLine('(p. 603)', '603')).toBe('Isaiah 42:18-43:21 (p. 603)')
+    })
+
+    it("doesn't repeat a passage the note already spells out", () => {
+      expect(sermonLine('Isaiah 42:18-43:21 (p.603)')).toBe('Isaiah 42:18-43:21 (p.603)')
+      expect(sermonLine('Isaiah 42:18–43:21 (p. 603)', '603')).toBe('Isaiah 42:18–43:21 (p. 603)')
+    })
+
+    it("still prints a page the note leaves out, even one that matches the passage's chapter", () => {
+      expect(sermonLine('Isaiah 42:18-43:21', '42')).toContain('(p. 42)')
     })
   })
 

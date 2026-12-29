@@ -97,9 +97,7 @@ const filteredSongsForAdd = computed(() => {
       (song) =>
         !song.archived &&
         (!q ||
-          [song.title, song.artist, song.author].some((field) =>
-            field?.toLowerCase().includes(q),
-          )),
+          [song.title, song.artist, song.author].some((field) => field?.toLowerCase().includes(q))),
     )
     .sort((a, b) => a.title.localeCompare(b.title))
 })
@@ -145,6 +143,7 @@ async function addScriptureToService() {
       reference: scriptureDraft.value.reference,
       translation: scriptureDraft.value.translation,
       displayMode: scriptureDraft.value.displayMode,
+      pageNumber: scriptureDraft.value.pageNumber,
     }
     insertItem(item)
     if (picker.resolvedPassage && scriptureDraft.value.displayMode === 'full')
@@ -312,7 +311,9 @@ const externalAppFileDisplay = computed(() => {
 })
 
 async function pickExternalAppFile() {
-  const path = await getAdapter().externalApps.pickFile?.(selectedExternalAppProfile.value?.allowedExtensions)
+  const path = await getAdapter().externalApps.pickFile?.(
+    selectedExternalAppProfile.value?.allowedExtensions,
+  )
   if (path) {
     externalAppFile.value = path
     externalAppMediaId.value = undefined
@@ -416,6 +417,7 @@ async function addSermonToService() {
       reference: p.value.reference,
       translation: p.value.translation,
       displayMode: p.value.displayMode,
+      pageNumber: p.value.pageNumber,
     }))
     const item: ServiceItem = {
       id: `item-${crypto.randomUUID()}`,

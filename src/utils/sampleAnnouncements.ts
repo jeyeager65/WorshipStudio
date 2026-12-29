@@ -9,9 +9,8 @@ import type { Announcement } from '@/models/announcement'
  * would leave page 2 of the bulletin silently empty a few weeks after they were written — which is
  * exactly what a demo must not do.
  *
- * The spread is deliberate: a single-day event, a multi-day range, one with a free-text time, one
- * held back until nearer the date, and one standing notice with no event date at all. Between them
- * they exercise every field the model has and every branch of the visibility rules.
+ * The spread is deliberate: single-day events, a multi-day range, one held back until nearer the
+ * date, and two topic-led announcements that stay on until taken off.
  */
 
 const device = 'sample-data'
@@ -61,11 +60,19 @@ export function buildSampleAnnouncements(): Announcement[] {
       updatedByDevice: device,
     },
     {
-      // No event date at all: a standing notice that runs until it is taken down, which is why
-      // showUntil has to be set explicitly here rather than derived from an event date.
+      // No event date: starts with a topic instead, and stays on until it is taken off.
       id: 'announcement-sample-nursery-volunteers',
-      text: 'The nursery is looking for two more volunteers on the rotation. If you can help one Sunday a month, please speak with Petra Novak.',
-      showUntil: isoDay(45),
+      topic: 'Nursery Volunteers',
+      text: 'we are looking for two more people on the rotation. If you can help one Sunday a month, please speak with Petra Novak.',
+      sortOrder: 1,
+      updatedAt: now,
+      updatedByDevice: device,
+    },
+    {
+      id: 'announcement-sample-reading-plan',
+      topic: 'Reading the Bible Together',
+      text: 'pick up a copy of the reading plan on the back table.',
+      sortOrder: 2,
       updatedAt: now,
       updatedByDevice: device,
     },

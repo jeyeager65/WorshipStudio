@@ -289,6 +289,37 @@ defineExpose({ refreshAvailability })
         </article>
       </div>
     </SettingsPanel>
+
+    <SettingsPanel
+      title="Page numbers"
+      description="The bulletin always prints a passage’s page number. Choose where it also shows on screen."
+      icon="mdi-book-open-variant-outline"
+    >
+      <div class="settings-toggle-row">
+        <div>
+          <strong>Show on Full Text slides</strong>
+          <p>Adds “Page 611” to the header, after the reference.</p>
+        </div>
+        <v-switch
+          v-model="librarySettings!.showPageNumberOnFullText"
+          color="primary"
+          hide-details
+          aria-label="Show on Full Text slides"
+        />
+      </div>
+      <div class="settings-toggle-row mt-3">
+        <div>
+          <strong>Show on Reference Only slides</strong>
+          <p>Adds “Page 611” in red to the bar along the bottom.</p>
+        </div>
+        <v-switch
+          v-model="librarySettings!.showPageNumberOnReferenceOnly"
+          color="primary"
+          hide-details
+          aria-label="Show on Reference Only slides"
+        />
+      </div>
+    </SettingsPanel>
   </div>
 </template>
 
@@ -297,6 +328,22 @@ defineExpose({ refreshAvailability })
   max-width: 520px;
 }
 .settings-muted {
+  margin: 3px 0 0;
+  color: rgba(var(--v-theme-on-surface), 0.52);
+  font-size: 0.69rem;
+  line-height: 1.45;
+}
+.settings-toggle-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+}
+.settings-toggle-row strong {
+  display: block;
+  font-size: 0.82rem;
+}
+.settings-toggle-row p {
   margin: 3px 0 0;
   color: rgba(var(--v-theme-on-surface), 0.52);
   font-size: 0.69rem;

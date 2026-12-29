@@ -1,10 +1,11 @@
-import type { Service, ServiceItem, RoleAssignment } from '@/models/service'
+import type { Service, ServiceItem, RoleAssignment, SermonPassage } from '@/models/service'
 import type { Song } from '@/models/song'
 import type { SlideLibraryItem } from '@/models/library'
 import type { BulletinSettings, SongCollectionDefinition } from '@/models/settings'
 import type { ExternalAppProfile } from '@/adapters/types'
 import { buildBulletinDocument } from '@/reports/builders/bulletin'
 import { formatServiceTime } from '@/utils/serviceTime'
+import { referenceWithPage } from '@/utils/pageNumber'
 
 export interface OrderOfWorshipLine {
   /** Bold label, e.g. "Scripture Reading:" — absent for a plain song line. */
@@ -151,6 +152,42 @@ function buildLines(
   }))
 }
 
+/** A sermon's second line: its title (when a bulletinLabel took the heading), its main passage,
+ *  then the operator's own note. A note that already spells out the title or passage — the only way
+ *  to print a page number before passages had one of their own — isn't made to repeat it. */
+function sermonNote(
+  title: string | undefined,
+  passage: SermonPassage | undefined,
+  note: string | undefined,
+): string | undefined {
+  const comparable = (text: string) => text.toLowerCase().replace(/[–—]/g, '-').replace(/\s+/g, ' ')
+  const noteText = comparable(note ?? '')
+  const noteHas = (text: string) => noteText.includes(comparable(text))
+  // Looked for outside the reference, whose own chapter and verses could be the same number.
+  const pageInNote = (reference: string, pageNumber: string) =>
+    noteText
+      .replace(comparable(reference), '')
+      .split(/[^\d-]+/)
+      .includes(comparable(pageNumber))
+  const missingPage =
+    passage?.pageNumber && !pageInNote(passage.reference, passage.pageNumber)
+      ? passage.pageNumber
+      : undefined
+  const passageInNote = !!passage && noteHas(passage.reference) && !missingPage
+  const lead = [
+    title && !noteHas(title) ? title : undefined,
+    passage?.reference && !passageInNote
+      ? referenceWithPage(passage.reference, missingPage)
+      : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  if (!note) return lead || undefined
+  if (!lead) return note
+  // "Isaiah 50:4-11 (p. 611)" reads as one phrase; anything else is set apart.
+  return `${lead}${note.startsWith('(') ? ' ' : ' · '}${note}`
+}
+
 function lineFor(
   item: ServiceItem,
   songs: Map<string, Song>,
@@ -166,7 +203,7 @@ function lineFor(
     case 'scripture':
       return {
         role: roleFor(item, 'Scripture Reading:'),
-        text: item.reference,
+        text: referenceWithPage(item.reference, item.pageNumber),
         person: resolveRolePerson(item.roleId, assignments, personNames),
         note: item.bulletinNote,
       }
@@ -221,17 +258,17 @@ function lineFor(
       // bulletinLabel of its own (e.g. to keep a fixed "Worship Through the Word" heading every
       // week); when both exist, the label wins the heading slot, so the title would otherwise
       // just vanish — instead it moves down to the second line, alongside the main passage
-      // reference, the same slot an explicit bulletinNote would otherwise occupy.
+      // reference. An explicit bulletinNote follows them.
       const mainPassage = item.passages.find((p) => p.id === item.mainPassageId)
-      const titleWithPassage =
-        item.bulletinLabel && item.title
-          ? [item.title, mainPassage?.reference].filter(Boolean).join(' · ')
-          : mainPassage?.reference
       return {
         role: roleFor(item, item.title ?? 'Worship Through the Word'),
         text: '',
         person: resolveRolePerson(item.roleId, assignments, personNames),
-        note: item.bulletinNote ?? titleWithPassage,
+        note: sermonNote(
+          item.bulletinLabel ? item.title : undefined,
+          mainPassage,
+          item.bulletinNote,
+        ),
       }
     }
     case 'bulletin-note':

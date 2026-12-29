@@ -1,4 +1,4 @@
-import type { Service, ServiceItem, ServiceTemplate } from '@/models/service'
+import type { SermonPassage, Service, ServiceItem, ServiceTemplate } from '@/models/service'
 import { defaultServiceTemplate } from '@/utils/serviceTemplate'
 
 export type SermonItem = Extract<ServiceItem, { type: 'sermon' }>
@@ -12,8 +12,11 @@ export function findSermonItem(service: Service): SermonItem | undefined {
 /** Same main-passage resolution used everywhere a sermon's passage is shown (Service Order,
  *  Order of Worship, service cards, and the service plan). */
 export function sermonMainReference(item: SermonItem): string {
-  const mainPassage = item.passages.find((p) => p.id === item.mainPassageId)
-  return mainPassage?.reference ?? ''
+  return sermonMainPassage(item)?.reference ?? ''
+}
+
+export function sermonMainPassage(item: SermonItem): SermonPassage | undefined {
+  return item.passages.find((p) => p.id === item.mainPassageId)
 }
 
 /** The sermon's preacher is resolved the same way as every other item's "who" — a RoleDefinition
@@ -83,6 +86,9 @@ export interface SermonEditInput {
    *  passage already entered on this item (e.g. via the fuller Add Sermon form), since this is a
    *  single quick-glance field, not the full passage list editor. */
   passageReference: string
+  /** The main passage's page number, for screens that show it beside the passage. Leaving the
+   *  property out keeps whatever is there. */
+  pageNumber?: string
   preacherId: string | undefined
 }
 
@@ -146,6 +152,7 @@ export function applySermonEdit(
       })
       item.mainPassageId = passageId
     }
+    if ('pageNumber' in input) sermonMainPassage(item)!.pageNumber = input.pageNumber
     item.presentMainPassage = true
   } else {
     // Clearing the field removes just the main passage (symmetric with title clearing to

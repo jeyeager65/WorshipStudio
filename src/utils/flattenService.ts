@@ -9,9 +9,13 @@ import type {
 import type { SongCollectionDefinition } from '@/models/settings'
 import type { ScripturePassage, ExternalAppProfile, ScriptureTextSegment } from '@/adapters/types'
 import {
+  clipToChapters,
+  formatReferences,
   getBibleProgress,
   getWayfindingBooks,
-  parseReference,
+  locateVerses,
+  parseReferences,
+  type VersePosition,
   type WayfindingBook,
 } from '@/utils/scriptureReference'
 import { paginateTextUnits, type FontSizeRange } from '@/utils/textAutoFit'
@@ -50,19 +54,24 @@ export interface FlatSlide {
   passageId?: string
   /** Full-text scripture pages only — this page's own chapter and verses ("8:31–35", or
    *  "3:35–4:2" across a chapter) and the book they're in, for the operator's labels (see
-   *  utils/slideLabel.ts). The audience never sees these: their header is the whole passage
-   *  and their footer the translation. Absent when the reference can't be parsed. */
+   *  utils/slideLabel.ts). Absent when the reference can't be parsed. */
   verseRange?: string
   verseBook?: string
   /** Full-text scripture pages of a passage split over several — this page's verses as they read
    *  after the passage's own reference: "19–20" within one chapter, "3:35–4:2" when the passage
    *  spans chapters. Absent when the passage fits on one page, where it would only repeat it. */
   passagePart?: string
+  /** What the audience's header says in place of itemLabel. Set on the pages of a passage that
+   *  covers several chapters, to the part of it in the page's own chapter ("John 4"): under "John
+   *  3:16-17; 4; 5:3", a page starting at verse 5 doesn't say which chapter it's in. */
+  audienceLabel?: string
   /** Reference-only scripture slides only — the surrounding-books wayfinding visual (spec section 1). */
   wayfindingBooks?: WayfindingBook[]
   /** Reference-only scripture slides only — 0-1 fraction of the way through the whole Bible
    *  (by KJV verse count) this reference falls at, for the wayfinding progress bar. */
   bibleProgress?: number
+  /** Scripture slides only — the passage's page number, on every page of the passage. */
+  pageNumber?: string
   /** Media/Video items only — resolved to an actual displayable URL by the caller (see ServiceWorkspaceView), since that needs an async Rust round trip flattenService can't make. */
   mediaId?: string
   mediaKind?: 'image' | 'video'
@@ -99,13 +108,54 @@ export interface FlatSlide {
    *  can render as a distinct chip instead of plain inline text. Undefined for a reference-only
    *  scripture slide and every other slide type. */
   verseSegments?: ScriptureTextSegment[]
+  /** A stop showing only a background (see withBlanks): 'after' an item, or 'before' the first one.
+   *  itemIndex/itemId/itemLabel are that item's. */
+  blank?: 'before' | 'after'
+}
+
+/** Key suffix of the blank after an item, "<itemId>:blank". */
+export const BLANK_KEY_SUFFIX = ':blank'
+/** Key of the blank a service opens on. Not tied to the first item, so adding or moving an opening
+ *  item while it's up leaves it up, rather than losing the place or putting words on screen. */
+export const OPENING_BLANK_KEY = 'opening-blank'
+
+/**
+ * Puts a blank stop before the first item and after each one, for LibrarySettings.blankBetweenItems — worked out here rather
+ * than stored, so a service itself never changes. The one at the start means presenting can begin
+ * before the service does; the one at the end takes the last words down. Items with no slides of
+ * their own (a bulletin note) don't get a second one. None next to an external app: that app's
+ * window covers the audience display, and its hand-off is a press of its own already.
+ */
+export function withBlanks(slides: FlatSlide[]): FlatSlide[] {
+  const blankFor = (slide: FlatSlide, blank: 'before' | 'after'): FlatSlide => ({
+    key: blank === 'before' ? OPENING_BLANK_KEY : `${slide.itemId}${BLANK_KEY_SUFFIX}`,
+    itemIndex: slide.itemIndex,
+    itemId: slide.itemId,
+    itemLabel: slide.itemLabel,
+    subLabel: 'Blank',
+    text: '',
+    blank,
+  })
+  const first = slides[0]
+  const opening = first && !first.externalApp ? [blankFor(first, 'before')] : []
+  return opening.concat(
+    slides.flatMap((slide, index) => {
+      const next = slides[index + 1]
+      if (next?.itemIndex === slide.itemIndex) return [slide]
+      if (slide.externalApp || next?.externalApp) return [slide]
+      return [slide, blankFor(slide, 'after')]
+    }),
+  )
 }
 
 // Presentation footer for a song block: the song's own reference material (its first hymnal/
 // collection citation) is more useful to a congregation following along in print than the
 // operator-facing block label ("Chorus") ever was. Empty string (not undefined) when the song
 // has no collections, so the caller can tell "no footer" apart from "not a song".
-function formatSongFooter(song: Song, collectionDefinitions: SongCollectionDefinition[]): string {
+export function formatSongFooter(
+  song: Song,
+  collectionDefinitions: SongCollectionDefinition[],
+): string {
   const entry = song.collections[0]
   if (!entry?.collectionId) return ''
   // Prefer the abbreviation (matches the printed bulletin's own citation style, orderOfWorship.ts)
@@ -159,6 +209,7 @@ function pushScriptureSlides(
    *  (see this function's own doc comment). Absent for a standalone scripture item, which has
    *  only the one (implicit) passage. */
   passageId?: string,
+  pageNumber?: string,
 ): number {
   const keyFor = (pageIndex: number) =>
     passageId
@@ -166,7 +217,7 @@ function pushScriptureSlides(
       : `${keyPrefix}:${startSubIndex + pageIndex}`
 
   if (displayMode === 'reference-only') {
-    const parsed = parseReference(reference)
+    const parsed = parseReferences(reference)?.[0]
     flat.push({
       key: keyFor(0),
       itemIndex,
@@ -176,6 +227,7 @@ function pushScriptureSlides(
       text: '',
       themeTarget,
       passageId,
+      pageNumber,
       wayfindingBooks: parsed?.book ? getWayfindingBooks(parsed.book) : undefined,
       bibleProgress: parsed ? getBibleProgress(parsed) : undefined,
     })
@@ -191,6 +243,7 @@ function pushScriptureSlides(
       text: '',
       themeTarget,
       passageId,
+      pageNumber,
     })
     return 1
   }
@@ -204,25 +257,20 @@ function pushScriptureSlides(
   // text kept separate, unlike `verseUnits` above) without re-deriving verse boundaries from
   // the joined text itself, which a verse containing a bare number of its own ("forty days and
   // forty nights") would make ambiguous.
-  // Each verse's chapter, for the page ranges below — the verses carry only their own number, so
-  // it's counted from where the reference starts, stepping up each time the numbering goes back
-  // down (John 3:35, 36, then 4:1).
-  const parsed = parseReference(passage.reference) ?? parseReference(reference)
-  const chapters: number[] = []
-  if (parsed) {
-    let chapter = parsed.startChapter
-    passage.verses.forEach((verse, index) => {
-      if (index > 0 && verse.number <= passage.verses[index - 1]!.number) chapter += 1
-      chapters.push(chapter)
-    })
-  }
-  const passageSpansChapters = chapters.length > 0 && chapters[0] !== chapters.at(-1)
+  // Each verse's chapter, for the page labels below — the verses carry only their own number.
+  const parsed = parseReferences(passage.reference) ?? parseReferences(reference)
+  const located: LocatedVerse[] = parsed
+    ? locateVerses(
+        parsed,
+        passage.verses.map((v) => v.number),
+      ).map((position, i) => ({ ...position, number: passage.verses[i]!.number }))
+    : []
+  const passageSpansChapters = located.length > 0 && located[0]!.chapter !== located.at(-1)!.chapter
   let verseCursor = 0
   pages.forEach((pageUnits, i) => {
-    const firstIndex = verseCursor
     const pageVerses = passage.verses.slice(verseCursor, verseCursor + pageUnits.length)
+    const pageLocated = located.slice(verseCursor, verseCursor + pageUnits.length)
     verseCursor += pageUnits.length
-    const lastIndex = verseCursor - 1
     const verseSegments: ScriptureTextSegment[] = pageVerses.flatMap((v, vi) => [
       { type: 'number', value: String(v.number) },
       { type: 'text', value: vi === pageVerses.length - 1 ? v.text : `${v.text} ` },
@@ -232,57 +280,52 @@ function pushScriptureSlides(
       itemIndex,
       itemId,
       itemLabel: passage.reference,
+      audienceLabel:
+        parsed && passageSpansChapters
+          ? formatReferences(
+              clipToChapters(parsed, pageLocated[0]!.chapter, pageLocated.at(-1)!.chapter),
+            )
+          : undefined,
       // Just the translation: which page of the passage this is ("2/3") is the operator's
       // concern, and they get the page's own verses instead (verseRange).
       subLabel: passage.translation,
-      verseRange: parsed
-        ? verseRangeLabel(
-            chapters[firstIndex]!,
-            passage.verses[firstIndex]!.number,
-            chapters[lastIndex]!,
-            passage.verses[lastIndex]!.number,
-          )
-        : undefined,
-      verseBook: parsed?.book,
+      verseRange: parsed ? versesLabel(pageLocated, true) : undefined,
+      verseBook: parsed?.[0]?.book,
       passagePart:
-        parsed && pages.length > 1
-          ? passageSpansChapters
-            ? verseRangeLabel(
-                chapters[firstIndex]!,
-                passage.verses[firstIndex]!.number,
-                chapters[lastIndex]!,
-                passage.verses[lastIndex]!.number,
-              )
-            : verseNumbersLabel(
-                passage.verses[firstIndex]!.number,
-                passage.verses[lastIndex]!.number,
-              )
-          : undefined,
+        parsed && pages.length > 1 ? versesLabel(pageLocated, passageSpansChapters) : undefined,
       text: pageUnits.join(' '),
       verseSegments,
       themeTarget,
       passageId,
+      pageNumber,
       fontRange: scriptureFontRange,
     })
   })
   return pages.length
 }
 
-/** "19–20", or "19" for a single verse. */
-function verseNumbersLabel(startVerse: number, endVerse: number): string {
-  return startVerse === endVerse ? `${startVerse}` : `${startVerse}–${endVerse}`
-}
+type LocatedVerse = VersePosition & { number: number }
 
-/** "8:31–35", "8:31" for a single verse, "3:35–4:2" across a chapter. */
-function verseRangeLabel(
-  startChapter: number,
-  startVerse: number,
-  endChapter: number,
-  endVerse: number,
-): string {
-  if (startChapter !== endChapter) return `${startChapter}:${startVerse}–${endChapter}:${endVerse}`
-  if (startVerse === endVerse) return `${startChapter}:${startVerse}`
-  return `${startChapter}:${startVerse}–${endVerse}`
+/** A page's verses: "8:31–35", "8:31" for a single verse, "3:35–4:2" across a chapter, and
+ *  "1:1, 26–27; 2:15" where the reference skips some. Without chapters, "31–35". */
+function versesLabel(verses: LocatedVerse[], withChapters: boolean): string {
+  let label = ''
+  let start = 0
+  while (start < verses.length) {
+    let end = start
+    while (verses[end + 1]?.range === verses[start]!.range) end++
+    const first = verses[start]!
+    const last = verses[end]!
+    const previous = verses[start - 1]
+    const sameChapter = previous?.chapter === first.chapter
+    if (previous) label += sameChapter ? ', ' : '; '
+    if (withChapters && !sameChapter) label += `${first.chapter}:`
+    label += first.number
+    if (first.chapter !== last.chapter) label += `–${last.chapter}:${last.number}`
+    else if (end > start) label += `–${last.number}`
+    start = end + 1
+  }
+  return label
 }
 
 /**
@@ -424,6 +467,8 @@ export function flattenService(
         passage,
         scriptureFontRange,
         'scripture',
+        undefined,
+        item.pageNumber,
       )
     } else if (item.type === 'sermon') {
       // Every passage presents in list order (reusing the exact same reference-only/
@@ -466,6 +511,7 @@ export function flattenService(
           scriptureFontRange,
           'scripture',
           passage.id,
+          passage.pageNumber,
         )
       }
       const presentOutline = (block: (typeof item.outline)[number]) => {

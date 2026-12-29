@@ -11,3 +11,15 @@ export function localCalendarDate(date: Date = new Date()): string {
     String(date.getDate()).padStart(2, '0'),
   ].join('-')
 }
+
+/** `date` (YYYY-MM-DD) moved by whole calendar days, staying in local time throughout. */
+export function addCalendarDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00`)
+  d.setDate(d.getDate() + days)
+  return localCalendarDate(d)
+}
+
+/** The Sunday on or after `date`. */
+export function sundayOnOrAfter(date: string): string {
+  return addCalendarDays(date, (7 - new Date(`${date}T00:00:00`).getDay()) % 7)
+}

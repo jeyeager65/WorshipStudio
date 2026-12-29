@@ -82,7 +82,10 @@ describe('Documentation screenshots (capture, not a test)', () => {
     await browser.setWindowSize(1440, 900)
 
     // --- Seed real-looking content first. ---
-    const { servicesNav, serviceCard } = await seedSampleData()
+    const { servicesNav } = await seedSampleData()
+    // The coming Sunday by its sermon, not the first card: midweek, that's a three-item study.
+    const serviceCard = await $('.service-card*=The Good Shepherd')
+    await serviceCard.waitForExist({ timeout: 10000 })
 
     // --- docs/services.md: the Services landing page (Schedule tab), already the current screen
     // right after seeding. ---
@@ -96,7 +99,7 @@ describe('Documentation screenshots (capture, not a test)', () => {
     // "Plan Ahead" tab button first (it comes earlier in DOM order), never navigating anywhere,
     // confirmed on a real run. navigateAndCapture only takes a single selector string, so this
     // one needs the explicit chained lookup instead. ---
-    const serviceActions = await $('.service-actions')
+    const serviceActions = await serviceCard.$('.service-actions')
     const planBtn = await serviceActions.$('button*=Plan')
     await planBtn.waitForClickable({ timeout: 10000 })
     await planBtn.click()
@@ -123,6 +126,10 @@ describe('Documentation screenshots (capture, not a test)', () => {
     const firstSongItem = await $('.service-item:has(.mdi-music-note)')
     await firstSongItem.waitForClickable({ timeout: 10000 })
     await firstSongItem.click()
+    // Pick a verse too, so the previews show slides rather than two black boxes.
+    const firstVerse = await $('.slide-row')
+    await firstVerse.waitForClickable({ timeout: 10000 })
+    await firstVerse.click()
     await capture('service-workspace')
 
     // --- docs/roles.md: the role-category/role catalog management screen. Back out to Services
@@ -149,7 +156,11 @@ describe('Documentation screenshots (capture, not a test)', () => {
     // sidebar stays in its normal expanded state on every one of these (unlike the Service
     // Workspace above), so none of them need the Roles capture's same back-out detour. ---
     await navigateAndCapture('a[href="#/library/songs"]', 'h1*=Songs', 'songs')
-    await navigateAndCapture('.song-card', '.song-editor-page', 'song-editor')
+    // Scrolled to the lyrics, so the blocks and the slide preview beside them are both in the shot.
+    await navigateAndCapture('.song-card', '.song-editor-page', undefined)
+    await $('.preview-panel .slide-text').waitForExist({ timeout: 15000 })
+    await browser.execute(() => document.querySelector('.lyrics-section').scrollIntoView())
+    await capture('song-editor')
 
     await navigateAndCapture('a[href="#/library/slides"]', 'h1*=Slides', 'slides')
     // Sample data now seeds a real pre-service announcement loop, so this opens that rather than

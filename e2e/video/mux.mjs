@@ -2,163 +2,208 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
-import { LEAD_IN_SECONDS, BUFFER_SECONDS, PRE_ACTION_SECONDS } from './timing.mjs'
+import { SERIES } from './lib/series.mjs'
 
-// Phase 3 of notes/help-system-plan.md's pipeline: overlay the pre-generated, pre-timed
-// narration (+ captions) onto the continuous capture record.mjs produced. Offsets here must
-// match record.mjs's own pacing exactly (a fixed lead-in before the first beat, a fixed
-// human-click delay for beats reached by clicking something, then each beat's narration
-// duration + buffer before the next one starts) — the audio/caption timeline is built to
-// mirror the video's, not measured from it. Shared constants (timing.mjs) keep the two from
-// drifting apart.
+// Phase 3 of notes/help-system-plan.md's pipeline: lay each narration clip (and its captions)
+// onto the continuous capture at the moment the recording says that line started.
+//
+// Usage: node video/mux.mjs <topic>
+// Reads out/<topic>/{capture.mp4,marks.json,narration/*}, writes out/videos/NN-<topic>.mp4 (with
+// soft captions) and out/videos/NN-<topic>.srt (the same captions, for uploading separately).
+// NN is the topic's place in lib/series.mjs, so the finished files sort in viewing order; the
+// working files stay behind in out/<topic>/.
+// The video opens on a title card (logo and title) that fades into the capture.
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
-const outDir = path.join(__dirname, 'out')
-const narrationDir = path.join(outDir, 'narration')
 
-const script = JSON.parse(fs.readFileSync(path.join(__dirname, 'script.json'), 'utf-8'))
-const timings = JSON.parse(fs.readFileSync(path.join(narrationDir, 'timings.json'), 'utf-8'))
-
-function ffmpegSilence(seconds, destPath) {
-  execFileSync('ffmpeg', [
-    '-y',
-    '-f',
-    'lavfi',
-    '-i',
-    'anullsrc=r=24000:cl=mono',
-    '-t',
-    String(seconds),
-    '-c:a',
-    'libmp3lame',
-    destPath,
-  ])
+const topic = process.argv[2]
+if (!topic) {
+  console.error('Usage: node video/mux.mjs <topic>')
+  process.exit(1)
 }
 
-// --- SRT helpers: shift every cue in a single-track file by an offset, keep the text as-is ---
+const outDir = path.join(__dirname, 'out', topic)
+const videosDir = path.join(__dirname, 'out', 'videos')
+fs.mkdirSync(videosDir, { recursive: true })
+const seriesIndex = SERIES.findIndex((entry) => entry.topic === topic)
+const finalName = seriesIndex >= 0 ? `${String(seriesIndex + 1).padStart(2, '0')}-${topic}` : topic
+const narrationDir = path.join(outDir, 'narration')
+const capturePath = path.join(outDir, 'capture.mp4')
+for (const required of [capturePath, path.join(outDir, 'marks.json'), path.join(narrationDir, 'timings.json')]) {
+  if (!fs.existsSync(required)) throw new Error(`${required} is missing — run "node video/record.mjs ${topic}".`)
+}
+
+const timings = JSON.parse(fs.readFileSync(path.join(narrationDir, 'timings.json'), 'utf-8'))
+const { marks } = JSON.parse(fs.readFileSync(path.join(outDir, 'marks.json'), 'utf-8'))
+
+// --- SRT helpers -----------------------------------------------------------------------------
 function parseSrtTime(text) {
-  const [, h, m, s, ms] = /(\d+):(\d+):(\d+),(\d+)/.exec(text)
+  const [, h, m, s, ms] = /(\d+):(\d+):(\d+)[,.](\d+)/.exec(text)
   return ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000 + Number(ms)
 }
 function formatSrtTime(ms) {
   const clamped = Math.max(0, Math.round(ms))
-  const h = Math.floor(clamped / 3600000)
-  const m = Math.floor((clamped % 3600000) / 60000)
-  const s = Math.floor((clamped % 60000) / 1000)
-  const rem = clamped % 1000
   const pad = (n, len = 2) => String(n).padStart(len, '0')
-  return `${pad(h)}:${pad(m)}:${pad(s)},${pad(rem, 3)}`
+  return `${pad(Math.floor(clamped / 3600000))}:${pad(Math.floor((clamped % 3600000) / 60000))}:${pad(
+    Math.floor((clamped % 60000) / 1000),
+  )},${pad(clamped % 1000, 3)}`
 }
 function shiftSrtCues(srtContent, offsetMs) {
-  const blocks = srtContent.trim().split(/\r?\n\r?\n/).filter(Boolean)
   const cues = []
-  for (const block of blocks) {
+  for (const block of srtContent.trim().split(/\r?\n\r?\n/).filter(Boolean)) {
     const lines = block.split(/\r?\n/)
     const timeLine = lines.find((line) => line.includes('-->'))
     if (!timeLine) continue
     const [startText, endText] = timeLine.split('-->').map((s) => s.trim())
-    const textLines = lines.slice(lines.indexOf(timeLine) + 1)
     cues.push({
       startMs: parseSrtTime(startText) + offsetMs,
       endMs: parseSrtTime(endText) + offsetMs,
-      text: textLines.join('\n'),
+      text: lines.slice(lines.indexOf(timeLine) + 1).join('\n'),
     })
   }
   return cues
 }
 
-// --- Build the audio segment list (lead-in, then narration+buffer per beat) and the shifted
-// caption cues at the same time, since they share the exact same offset math. ---
-const audioSegments = []
+// --- Title card ------------------------------------------------------------------------------
+// A few seconds of logo and title before the app appears, so a video found on its own says what
+// it is. Drawn by ffmpeg itself; the narration and captions all shift later by its length.
+const CARD_SECONDS = 4
+const LOGO_PATH = path.resolve(__dirname, '../../docs/public/logo-dark.png') // light-on-dark artwork
+const CARD_BACKGROUND = '0x05070B' // the logo artwork's own background, so its edges disappear
+
+// No "Tutorial N of M" line: it adds little, and goes stale whenever videos are added or reordered.
+const cardTitle = SERIES.find((entry) => entry.topic === topic)?.title ?? topic
+
+// drawtext wants a font *file*. Copied next to the text files in a scratch folder that ffmpeg
+// runs from, so the filter graph names everything relatively — a Windows path's "C:" would
+// otherwise need escaping inside the graph.
+const FONT_CANDIDATES = {
+  title: ['C:/Windows/Fonts/seguisb.ttf', 'C:/Windows/Fonts/segoeuib.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'],
+}
 const tmpDir = path.join(outDir, 'tmp')
+fs.rmSync(tmpDir, { recursive: true, force: true })
 fs.mkdirSync(tmpDir, { recursive: true })
-
-const leadInPath = path.join(tmpDir, 'lead-in.mp3')
-ffmpegSilence(LEAD_IN_SECONDS, leadInPath)
-audioSegments.push(leadInPath)
-
-const bufferPath = path.join(tmpDir, 'buffer.mp3')
-ffmpegSilence(BUFFER_SECONDS, bufferPath)
-
-// One silence clip per distinct pre-action delay actually used (0 needs none) — cached by
-// duration so repeats (e.g. two beats both preceded by a single normal click) reuse the file.
-const preActionPaths = new Map()
-function preActionSilencePath(seconds) {
-  if (!seconds) return null
-  if (!preActionPaths.has(seconds)) {
-    const clipPath = path.join(tmpDir, `pre-action-${seconds}.mp3`)
-    ffmpegSilence(seconds, clipPath)
-    preActionPaths.set(seconds, clipPath)
-  }
-  return preActionPaths.get(seconds)
+for (const [role, candidates] of Object.entries(FONT_CANDIDATES)) {
+  const found = candidates.find((candidate) => fs.existsSync(candidate))
+  if (!found) throw new Error(`No ${role} font found for the title card (looked for ${candidates.join(', ')})`)
+  fs.copyFileSync(found, path.join(tmpDir, `${role}.ttf`))
 }
+fs.writeFileSync(path.join(tmpDir, 'title.txt'), cardTitle)
 
-let cursorMs = LEAD_IN_SECONDS * 1000
-const allCues = []
+// --- Timeline: silence up to each mark, then that line's clip --------------------------------
+// Lines are placed where the recording says they started, plus the title card. If one would
+// start before the last one finished (only possible if a record.js marks lines faster than
+// they're spoken), it's pushed back to the end of the previous one rather than overlapping.
+const segments = [] // { kind: 'silence', seconds } | { kind: 'clip', file }
+const cues = []
+let cursorMs = 0
 
-for (const { id } of script) {
+for (const { id, startMs } of marks) {
   const beat = timings[id]
-  if (!beat) throw new Error(`No timing for beat "${id}" — run generate-narration.mjs first.`)
+  if (!beat) throw new Error(`marks.json names "${id}", which has no narration — regenerate it.`)
 
-  const preActionSeconds = PRE_ACTION_SECONDS[id] ?? 0
-  const preActionPath = preActionSilencePath(preActionSeconds)
-  if (preActionPath) {
-    audioSegments.push(preActionPath)
-    cursorMs += preActionSeconds * 1000
+  let placedAt = startMs + CARD_SECONDS * 1000
+  if (placedAt < cursorMs) {
+    console.warn(`[${topic}] "${id}" would overlap the previous line by ${cursorMs - placedAt}ms — delaying it.`)
+    placedAt = cursorMs
   }
+  if (placedAt > cursorMs) segments.push({ kind: 'silence', seconds: (placedAt - cursorMs) / 1000 })
 
-  audioSegments.push(path.join(narrationDir, `${id}.mp3`))
-  const srtContent = fs.readFileSync(path.join(narrationDir, `${id}.srt`), 'utf-8')
-  allCues.push(...shiftSrtCues(srtContent, cursorMs))
-
-  cursorMs += beat.durationSeconds * 1000
-  audioSegments.push(bufferPath)
-  cursorMs += BUFFER_SECONDS * 1000
+  segments.push({ kind: 'clip', file: path.join(narrationDir, `${id}.mp3`) })
+  cues.push(...shiftSrtCues(fs.readFileSync(path.join(narrationDir, `${id}.srt`), 'utf-8'), placedAt))
+  cursorMs = placedAt + beat.durationSeconds * 1000
 }
 
-// --- Write the final, renumbered subtitle track ---
-const finalSrtPath = path.join(outDir, 'overview.srt')
-const finalSrt = allCues
-  .map((cue, index) => `${index + 1}\n${formatSrtTime(cue.startMs)} --> ${formatSrtTime(cue.endMs)}\n${cue.text}\n`)
-  .join('\n')
-fs.writeFileSync(finalSrtPath, finalSrt)
-console.log(`Wrote captions to ${finalSrtPath}`)
-
-// --- Mux: capture.mp4 is already high quality, standard-profile H.264 (see overview.record.js)
-// — a straight stream copy keeps that quality with no transcode + concatenated/normalized
-// audio + soft subtitles ---
-const capturePath = path.join(outDir, 'capture.mp4')
-if (!fs.existsSync(capturePath)) {
-  throw new Error(`${capturePath} doesn't exist — run "node record.mjs" first.`)
-}
-const finalVideoPath = path.join(outDir, 'overview.mp4')
-
-const inputArgs = [capturePath, ...audioSegments].flatMap((file) => ['-i', file])
-const audioLabels = audioSegments.map((_, i) => `[${i + 1}:a]aformat=sample_rates=24000:channel_layouts=mono[a${i}]`)
-const concatInputs = audioSegments.map((_, i) => `[a${i}]`).join('')
-const filterComplex = `${audioLabels.join(';')};${concatInputs}concat=n=${audioSegments.length}:v=0:a=1[aout]`
-
-execFileSync('ffmpeg', [
-  '-y',
-  ...inputArgs,
-  '-i',
+const finalSrtPath = path.join(videosDir, `${finalName}.srt`)
+fs.writeFileSync(
   finalSrtPath,
-  '-filter_complex',
-  filterComplex,
-  '-map',
-  '0:v',
-  '-map',
-  '[aout]',
-  '-map',
-  `${audioSegments.length + 1}:s`,
-  '-c:v',
-  'copy',
-  '-c:a',
-  'aac',
-  '-c:s',
-  'mov_text',
-  '-shortest',
-  finalVideoPath,
-])
+  cues.map((cue, i) => `${i + 1}\n${formatSrtTime(cue.startMs)} --> ${formatSrtTime(cue.endMs)}\n${cue.text}\n`).join('\n'),
+)
+
+// --- Mux ---------------------------------------------------------------------------------------
+// Inputs: 0 capture, 1 logo, 2..n narration clips, then the captions.
+const probe = (args) => execFileSync('ffprobe', ['-v', 'error', ...args, capturePath]).toString('utf-8').trim()
+const captureSeconds = Number.parseFloat(probe(['-show_entries', 'format=duration', '-of', 'csv=p=0']))
+// Captures made before recorder.js tagged its color (BT.709) were converted with the SD
+// matrix; read them as that, so re-muxing an older capture fixes its colors too.
+const captureMatrix = probe(['-select_streams', 'v:0', '-show_entries', 'stream=color_space', '-of', 'csv=p=0']) === 'bt709' ? 'bt709' : 'bt601'
+
+const clipFiles = segments.filter((s) => s.kind === 'clip').map((s) => s.file)
+const inputArgs = [capturePath, LOGO_PATH, ...clipFiles, finalSrtPath].flatMap((file) => ['-i', file])
+
+const fadeOutAt = (CARD_SECONDS - 0.6).toFixed(2)
+const filterParts = [
+  `color=c=${CARD_BACKGROUND}:s=1920x1080:r=30:d=${CARD_SECONDS}[bg]`,
+  `[1:v]scale=1000:-1[logo]`,
+  `[bg][logo]overlay=(W-w)/2:290:format=auto,` +
+    `drawtext=fontfile=title.ttf:textfile=title.txt:fontcolor=white:fontsize=76:x=(w-tw)/2:y=710,` +
+    `fade=t=in:st=0:d=0.5,fade=t=out:st=${fadeOutAt}:d=0.6,` +
+    `scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1[card]`,
+  `[0:v]scale=in_color_matrix=${captureMatrix}:out_color_matrix=bt709:in_range=tv:out_range=tv,` +
+    `format=yuv420p,fade=t=in:st=0:d=0.4,setsar=1[capture]`,
+  `[card][capture]concat=n=2:v=1:a=0[vout]`,
+]
+let clipIndex = 1
+const concatLabels = segments.map((segment, i) => {
+  const label = `s${i}`
+  if (segment.kind === 'silence') {
+    filterParts.push(`aevalsrc=0:s=24000:c=mono:d=${segment.seconds.toFixed(3)}[${label}]`)
+  } else {
+    clipIndex += 1
+    filterParts.push(`[${clipIndex}:a]aformat=sample_rates=24000:channel_layouts=mono[${label}]`)
+  }
+  return `[${label}]`
+})
+// Pad the narration out to the video's full length; the output length is set by -t below
+// (-shortest can't be used: the caption track ends with its last cue).
+filterParts.push(`${concatLabels.join('')}concat=n=${segments.length}:v=0:a=1,apad[aout]`)
+
+const finalVideoPath = path.join(videosDir, `${finalName}.mp4`)
+// Written under a working name and renamed into place, so a video left open in a player (which
+// locks the file on Windows) costs a rename, not the whole encode — see the end of the file.
+const workingPath = path.join(videosDir, `${finalName}.encoding.mp4`)
+execFileSync(
+  'ffmpeg',
+  [
+    '-y',
+    '-loglevel', 'error',
+    ...inputArgs,
+    '-filter_complex', filterParts.join(';'),
+    '-map', '[vout]',
+    '-map', '[aout]',
+    '-map', `${clipFiles.length + 2}:s`,
+    // Re-encoded (the card has to be joined on), at a quality meant for uploading rather than
+    // the capture's near-lossless working copy.
+    '-c:v', 'libx264',
+    '-preset', 'slow',
+    '-crf', '18',
+    '-pix_fmt', 'yuv420p',
+    '-colorspace', 'bt709',
+    '-color_primaries', 'bt709',
+    '-color_trc', 'bt709',
+    '-color_range', 'tv',
+    '-c:a', 'aac',
+    '-b:a', '160k',
+    '-c:s', 'mov_text',
+    '-metadata:s:s:0', 'language=eng',
+    '-t', (CARD_SECONDS + captureSeconds).toFixed(3),
+    '-movflags', '+faststart',
+    workingPath,
+  ],
+  { cwd: tmpDir, stdio: ['ignore', 'ignore', 'inherit'] },
+)
 
 fs.rmSync(tmpDir, { recursive: true, force: true })
-console.log(`Wrote ${finalVideoPath}`)
+
+let writtenPath = finalVideoPath
+try {
+  fs.rmSync(finalVideoPath, { force: true })
+  fs.renameSync(workingPath, finalVideoPath)
+} catch (error) {
+  if (!['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')
+  writtenPath = path.join(videosDir, `${finalName}-${stamp}.mp4`)
+  fs.renameSync(workingPath, writtenPath)
+  console.warn(`[${topic}] ${finalName}.mp4 is open elsewhere (a video player?), so this one was saved alongside it.`)
+}
+console.log(`[${topic}] wrote ${writtenPath} and ${finalSrtPath}`)

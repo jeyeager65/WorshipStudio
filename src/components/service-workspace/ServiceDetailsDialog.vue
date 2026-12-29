@@ -8,6 +8,7 @@ import {
   applySermonEdit,
   defaultSermonRole,
   findSermonItem,
+  sermonMainPassage,
   sermonMainReference,
   sermonPreacherId,
   sermonRoleId,
@@ -16,6 +17,7 @@ import { personFormalName } from '@/models/library'
 import { personOptionsForRole } from '@/utils/personOptions'
 
 import type { Service } from '@/models/service'
+import PageNumberField from '@/components/PageNumberField.vue'
 import FiveMinuteTimePicker from '@/components/FiveMinuteTimePicker.vue'
 
 const props = defineProps<{ modelValue: boolean; service: Service }>()
@@ -34,6 +36,7 @@ const editTime = ref('')
 const editType = ref('')
 const editSermonTitle = ref('')
 const editKeyPassage = ref('')
+const editPageNumber = ref<string>()
 const editPreacherId = ref<string>()
 
 // Local drafts so Cancel discards cleanly; Save writes back to the real service (picked up by
@@ -48,6 +51,7 @@ watch(
     const sermonItem = findSermonItem(props.service)
     editSermonTitle.value = sermonItem?.title ?? ''
     editKeyPassage.value = sermonItem ? sermonMainReference(sermonItem) : ''
+    editPageNumber.value = sermonItem && sermonMainPassage(sermonItem)?.pageNumber
     editPreacherId.value = sermonPreacherId(props.service, sermonItem)
   },
 )
@@ -84,6 +88,7 @@ function save() {
       {
         title: editSermonTitle.value,
         passageReference: editKeyPassage.value,
+        pageNumber: editPageNumber.value,
         preacherId: editPreacherId.value,
       },
       defaultSermonRole(serviceTemplatesStore.serviceTemplates, svc.serviceTypeId),
@@ -126,7 +131,7 @@ function save() {
           variant="outlined"
         />
         <v-row>
-          <v-col cols="6">
+          <v-col cols="8">
             <v-text-field
               v-model="editKeyPassage"
               label="Main Passage (optional)"
@@ -134,16 +139,17 @@ function save() {
               variant="outlined"
             />
           </v-col>
-          <v-col cols="6">
-            <v-select
-              v-model="editPreacherId"
-              :items="preacherOptions"
-              label="Preacher (optional)"
-              variant="outlined"
-              clearable
-            />
+          <v-col cols="4">
+            <PageNumberField v-model="editPageNumber" />
           </v-col>
         </v-row>
+        <v-select
+          v-model="editPreacherId"
+          :items="preacherOptions"
+          label="Preacher (optional)"
+          variant="outlined"
+          clearable
+        />
       </v-card-text>
       <v-card-actions>
         <v-spacer />

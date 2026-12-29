@@ -13,6 +13,7 @@ import ServiceDetailsDialog from '@/components/service-workspace/ServiceDetailsD
 import ReadinessDialog from '@/components/service-workspace/ReadinessDialog.vue'
 import LiveTransportBar from '@/components/service-workspace/LiveTransportBar.vue'
 import AudiencePresentationDialog from '@/components/service-workspace/AudiencePresentationDialog.vue'
+import PageNumberField from '@/components/PageNumberField.vue'
 import AddServiceItemDialog, {
   type AddItemType,
 } from '@/components/service-workspace/AddServiceItemDialog.vue'
@@ -37,7 +38,7 @@ import { useRolesStore } from '@/stores/roles'
 import { useSongCollectionsStore } from '@/stores/songCollections'
 import { usePeopleStore } from '@/stores/people'
 import { useSyncStore } from '@/stores/sync'
-import { flattenService, type FlatSlide } from '@/utils/flattenService'
+import { flattenService, withBlanks, type FlatSlide } from '@/utils/flattenService'
 import { colorForBlockLabel, colorForItemType } from '@/utils/contentColors'
 import { findSermonItem, sermonMainReference, sermonPreacherId } from '@/utils/sermonInfo'
 import { formatServiceTime } from '@/utils/serviceTime'
@@ -411,6 +412,9 @@ onMounted(async () => {
     workspaceLoading.value = false
     return
   }
+  // Coming back from editing a song that was opened from here (see editSongRoute).
+  const returningTo = service.value.items.findIndex((item) => item.id === route.query.item)
+  if (returningTo !== -1) selectedItemIndex.value = returningTo
   // A freshly created service is inherently unsaved — starting dirty (rather than false, as
   // for an existing service) enables the Save button and the router guard's
   // leave-without-saving warning immediately, so it's never silently lost with no way to
@@ -632,21 +636,21 @@ const songFontRange = computed(() => ({
   minPx: settingsStore.librarySettings?.fontSizesPx.song.min ?? 16,
   maxPx: settingsStore.librarySettings?.fontSizesPx.song.max ?? 120,
 }))
-const flatSlides = computed<FlatSlide[]>(() =>
-  service.value
-    ? flattenService(
-        service.value,
-        songsById.value,
-        scriptureById,
-        slidesById.value,
-        externalAppProfilesById.value,
-        scriptureFontRange.value,
-        songFontRange.value,
-        songCollectionsStore.collections,
-        mediaById.value,
-      )
-    : [],
-)
+const flatSlides = computed<FlatSlide[]>(() => {
+  if (!service.value) return []
+  const slides = flattenService(
+    service.value,
+    songsById.value,
+    scriptureById,
+    slidesById.value,
+    externalAppProfilesById.value,
+    scriptureFontRange.value,
+    songFontRange.value,
+    songCollectionsStore.collections,
+    mediaById.value,
+  )
+  return settingsStore.librarySettings?.blankBetweenItems ? withBlanks(slides) : slides
+})
 
 const selectedItem = computed<ServiceItem | undefined>(
   () => service.value?.items[selectedItemIndex.value],
@@ -655,7 +659,11 @@ const selectedItem = computed<ServiceItem | undefined>(
 // render one selector per actual auto-split page (e.g. a long scripture passage split across
 // several slides) instead of one undifferentiated block for the whole item.
 const selectedItemFlatSlides = computed(() =>
-  flatSlides.value.filter((s) => s.itemIndex === selectedItemIndex.value),
+  flatSlides.value.filter((s) => s.itemIndex === selectedItemIndex.value && !s.blank),
+)
+/** Where clicking a single-slide item (an image, a video, an external app) goes. */
+const selectedItemFirstFlatIndex = computed(() =>
+  flatSlides.value.findIndex((s) => s.itemIndex === selectedItemIndex.value && !s.blank),
 )
 // PropertyInspector's own auto-advance override only applies to slide-ref/text-slide items; for
 // slide-ref specifically, this is what it falls back to (and shows as a hint) when no override
@@ -718,9 +726,11 @@ const expandedMainSermonPassage = ref(true)
 const editingSermonOutlineId = ref<string>()
 const expandedSermonOutlineId = ref<string>()
 
+// Opening a row also picks it, so Enter then shows it (see useSermonPick).
 function selectMainSermonFlow() {
   const expanding = !expandedMainSermonPassage.value
   expandedMainSermonPassage.value = expanding
+  pickSermonEntry(expanding ? `passage:${mainSermonPassage.value.id}` : undefined)
   if (expanding) {
     expandedSupportingPassageId.value = undefined
     expandedSermonOutlineId.value = undefined
@@ -729,6 +739,7 @@ function selectMainSermonFlow() {
 function selectSermonFlowPassage(passageId: string) {
   const expanding = expandedSupportingPassageId.value !== passageId
   expandedSupportingPassageId.value = expanding ? passageId : undefined
+  pickSermonEntry(expanding ? `passage:${passageId}` : undefined)
   if (expanding) {
     expandedMainSermonPassage.value = false
     expandedSermonOutlineId.value = undefined
@@ -737,6 +748,7 @@ function selectSermonFlowPassage(passageId: string) {
 function selectSermonFlowOutline(outlineId: string) {
   const expanding = expandedSermonOutlineId.value !== outlineId
   expandedSermonOutlineId.value = expanding ? outlineId : undefined
+  pickSermonEntry(expanding ? `outline:${outlineId}` : undefined)
   if (expanding) {
     expandedMainSermonPassage.value = false
     expandedSupportingPassageId.value = undefined
@@ -1048,6 +1060,19 @@ const selectedSong = computed<Song | undefined>(() => {
   const item = selectedItem.value
   return item?.type === 'song' ? songsById.value.get(item.songId) : undefined
 })
+// Opens the song at the block that was last clicked here, if any, and comes back to this item.
+const editSongRoute = computed(() => {
+  const item = selectedItem.value
+  if (item?.type !== 'song' || !service.value) return undefined
+  const block = item.arrangement.sequence.find(
+    (_, index) => flatIndex.value !== -1 && flatIndex.value === slideFlatIndex(item.id, index),
+  )
+  const returnTo = router.resolve({
+    path: route.path,
+    query: { ...route.query, item: item.id },
+  }).fullPath
+  return { path: `/library/songs/${item.songId}`, query: { ...(block ? { block } : {}), returnTo } }
+})
 // Covers both slide-ref (resolved via the library) and text-slide (service-owned data) —
 // both are just a named sequence of slides, played in order, no per-service arrangement
 // override (unlike songs) since spec section 1 has the whole group inserted as-is.
@@ -1215,7 +1240,8 @@ function slideRowStyle(blockId: string, isLive: boolean) {
 
 function itemHasLive(index: number): boolean {
   const slide = flatSlides.value[flatIndex.value]
-  return !!slide && slide.itemIndex === index
+  // On the blank after an item, nothing of that item is on screen any more.
+  return !!slide && !slide.blank && slide.itemIndex === index
 }
 
 // In-workspace arrangement editing — edits only this service item's own copy of the
@@ -1249,6 +1275,9 @@ const {
   previousDestination,
   nextDestination,
   goLive,
+  pickedSermonEntry,
+  pickedIsCurrent,
+  pickSermonEntry,
   next,
   previous,
   toggleBlankScreen,
@@ -1308,13 +1337,37 @@ watch(liveVideo, (status) => {
 // click handlers that normally manage this accordion. Keep the visible editor synchronized
 // with whichever sermon content is live so moving across passage/outline boundaries opens the
 // destination section and closes the one the operator just left. Moving between pages of the
-// same passage intentionally leaves that passage open.
+// same passage intentionally leaves that passage open. One that's open for editing stays put:
+// closing it would take the fields away from whoever is typing in them.
+function isEditingSermonFlow() {
+  const passageId = editingSermonPassageId.value
+  if (passageId) {
+    return passageId === mainSermonPassage.value.id
+      ? expandedMainSermonPassage.value
+      : expandedSupportingPassageId.value === passageId
+  }
+  return (
+    !!editingSermonOutlineId.value && expandedSermonOutlineId.value === editingSermonOutlineId.value
+  )
+}
+async function scrollToSermonFlow(selector: string) {
+  await nextTick()
+  const rows = document.querySelectorAll(`.sermon-flow-entry ${selector}`)
+  // The page on screen comes after its passage's own row, which is marked live too.
+  rows[rows.length - 1]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+watch(pickedSermonEntry, (key) => {
+  if (key) void scrollToSermonFlow('.slide-row--picked')
+})
+// Also when coming back to the sermon from another item, which reopens it on the main passage.
 watch(
-  () => liveSlide.value?.key,
+  [() => liveSlide.value?.key, () => selectedItem.value?.id],
   () => {
     const slide = liveSlide.value
     const item = selectedItem.value
-    if (!slide || item?.type !== 'sermon' || slide.itemId !== item.id) return
+    if (!slide || slide.blank || item?.type !== 'sermon' || slide.itemId !== item.id) return
+    if (isEditingSermonFlow()) return
+    void scrollToSermonFlow('.slide-row--live')
 
     if (slide.passageId) {
       const mainPassageId = item.mainPassageId
@@ -1717,7 +1770,11 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
               <div class="editor-eyebrow">Selected item</div>
               <h2 class="editor-title">{{ itemLabel(selectedItem) }}</h2>
             </div>
-            <p class="editor-hint">
+            <p v-if="selectedItem.type === 'sermon'" class="editor-hint">
+              <kbd>Shift</kbd> <kbd>↑</kbd> <kbd>↓</kbd> picks a passage or point<br />
+              <kbd>Enter</kbd> shows it
+            </p>
+            <p v-else class="editor-hint">
               Click a slide to make it live · Next/Prev moves through the whole service
             </p>
           </div>
@@ -1733,9 +1790,8 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
               >
                 Change Song
               </v-btn>
-              <!-- "Arrangement", not "Song": the song's own lyrics are edited in the Song
-                   Library, and this only reorders/adds/removes blocks for this one service.
-                   Sitting next to "Change Song" makes that distinction worth spelling out. -->
+              <!-- "Arrangement", not "Song": this only reorders/adds/removes blocks for this one
+                   service. Edit Song goes to the lyrics themselves, shared by every service. -->
               <v-btn
                 variant="text"
                 size="small"
@@ -1744,6 +1800,15 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                 @click="arrangementEditMode = !arrangementEditMode"
               >
                 {{ arrangementEditMode ? 'Done' : 'Edit Arrangement' }}
+              </v-btn>
+              <v-btn
+                variant="text"
+                size="small"
+                color="secondary"
+                prepend-icon="mdi-music-note-outline"
+                @click="editSongRoute && router.push(editSongRoute)"
+              >
+                Edit Song
               </v-btn>
             </div>
             <!-- Reordering is part of editing the arrangement, not part of looking at it. Outside
@@ -1836,16 +1901,24 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
           </template>
 
           <template v-else-if="selectedItem.type === 'scripture'">
-            <v-text-field
-              v-model="scriptureReferenceDraft"
-              label="Reference"
-              placeholder="e.g. John 3:16-17"
-              variant="outlined"
-              density="compact"
-              style="max-width: 460px"
-              class="mb-2"
-              @blur="commitScriptureReference(selectedItem!.id)"
-            />
+            <div class="d-flex ga-3 mb-4">
+              <v-text-field
+                v-model="scriptureReferenceDraft"
+                label="Reference"
+                placeholder="e.g. John 3:16-17"
+                variant="outlined"
+                density="compact"
+                hide-details
+                style="max-width: 460px"
+                @blur="commitScriptureReference(selectedItem!.id)"
+              /><PageNumberField
+                v-model="selectedItem.pageNumber"
+                density="compact"
+                style="flex: 0 0 170px"
+                hide-details
+              />
+            </div>
+
             <v-btn-toggle
               :model-value="selectedItem.displayMode"
               mandatory
@@ -2044,7 +2117,7 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                       paddingLeft: '9px',
                     },
               ]"
-              @click="goLive(flatSlides.findIndex((s) => s.itemIndex === selectedItemIndex))"
+              @click="goLive(selectedItemFirstFlatIndex)"
             >
               <div v-if="selectedMediaError" class="text-body-2 text-error">
                 {{ selectedMediaError }}
@@ -2151,6 +2224,7 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                   'slide-row--live': passageFlatSlides(mainSermonPassage.id).some(
                     (slide) => flatIndex === flatIndexForKey(slide.key),
                   ),
+                  'slide-row--picked': pickedSermonEntry === `passage:${mainSermonPassage.id}`,
                 }"
                 @click="selectMainSermonFlow"
               >
@@ -2179,6 +2253,11 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                     {{ mainSermonPassage.displayMode === 'full' ? 'Full text' : 'Reference only' }}
                   </div>
                 </div>
+                <span
+                  v-if="pickedSermonEntry === `passage:${mainSermonPassage.id}` && !pickedIsCurrent"
+                  class="slide-row-pick-hint"
+                  ><kbd>Enter</kbd> Show</span
+                >
                 <v-btn
                   :icon="
                     editingSermonPassageId === mainSermonPassage.id
@@ -2199,14 +2278,22 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
               </div>
               <div v-if="expandedMainSermonPassage" class="sermon-flow-detail">
                 <template v-if="editingSermonPassageId === mainSermonPassage.id">
-                  <v-text-field
-                    v-model="sermonPassageReferenceDrafts[mainSermonPassage.id]"
-                    label="Reference"
-                    variant="outlined"
-                    density="compact"
-                    class="mb-2"
-                    @blur="commitSermonPassageReference(selectedItem!.id, mainSermonPassage.id)"
-                  />
+                  <div class="d-flex ga-3 mb-4">
+                    <v-text-field
+                      v-model="sermonPassageReferenceDrafts[mainSermonPassage.id]"
+                      label="Reference"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      @blur="commitSermonPassageReference(selectedItem!.id, mainSermonPassage.id)"
+                    /><PageNumberField
+                      v-model="mainSermonPassage.pageNumber"
+                      density="compact"
+                      style="flex: 0 0 170px"
+                      hide-details
+                    />
+                  </div>
+
                   <v-btn-toggle
                     :model-value="mainSermonPassage.displayMode"
                     mandatory
@@ -2331,7 +2418,10 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
               <div v-for="entry in sermonFlow" :key="entry.key" class="sermon-flow-entry">
                 <div
                   class="slide-row"
-                  :class="{ 'slide-row--live': sermonFlowEntryIsLive(entry) }"
+                  :class="{
+                    'slide-row--live': sermonFlowEntryIsLive(entry),
+                    'slide-row--picked': pickedSermonEntry === entry.key,
+                  }"
                   @click="selectSermonFlowEntry(entry)"
                 >
                   <v-icon
@@ -2371,6 +2461,11 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                       {{ entry.type === 'passage' ? entry.detail : 'Outline point' }}
                     </div>
                   </div>
+                  <span
+                    v-if="pickedSermonEntry === entry.key && !pickedIsCurrent"
+                    class="slide-row-pick-hint"
+                    ><kbd>Enter</kbd> Show</span
+                  >
                   <v-btn
                     :icon="
                       entry.type === 'passage'
@@ -2406,18 +2501,27 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                   class="sermon-flow-detail"
                 >
                   <template v-if="editingSermonPassageId === sermonFlowPassage(entry)!.id"
-                    ><v-text-field
-                      v-model="sermonPassageReferenceDrafts[sermonFlowPassage(entry)!.id]"
-                      label="Reference"
-                      variant="outlined"
-                      density="compact"
-                      class="mb-2"
-                      @blur="
-                        commitSermonPassageReference(
-                          selectedSermonId(),
-                          sermonFlowPassage(entry)!.id,
-                        )
-                      " /><v-btn-toggle
+                    ><div class="d-flex ga-3 mb-4">
+                      <v-text-field
+                        v-model="sermonPassageReferenceDrafts[sermonFlowPassage(entry)!.id]"
+                        label="Reference"
+                        variant="outlined"
+                        density="compact"
+                        hide-details
+                        @blur="
+                          commitSermonPassageReference(
+                            selectedSermonId(),
+                            sermonFlowPassage(entry)!.id,
+                          )
+                        "
+                      /><PageNumberField
+                        v-model="sermonFlowPassage(entry)!.pageNumber"
+                        density="compact"
+                        style="flex: 0 0 170px"
+                        hide-details
+                      />
+                    </div>
+                    <v-btn-toggle
                       :model-value="sermonFlowPassage(entry)!.displayMode"
                       mandatory
                       density="compact"
@@ -2615,16 +2719,24 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                   </div>
                 </div>
                 <template v-if="editingSermonPassageId === mainSermonPassage.id">
-                  <v-text-field
-                    v-model="sermonPassageReferenceDrafts[mainSermonPassage.id]"
-                    label="Reference"
-                    placeholder="e.g. John 3:16-17"
-                    variant="outlined"
-                    density="compact"
-                    style="max-width: 460px"
-                    class="mb-2"
-                    @blur="commitSermonPassageReference(selectedItem!.id, mainSermonPassage.id)"
-                  />
+                  <div class="d-flex ga-3 mb-4">
+                    <v-text-field
+                      v-model="sermonPassageReferenceDrafts[mainSermonPassage.id]"
+                      label="Reference"
+                      placeholder="e.g. John 3:16-17"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      style="max-width: 460px"
+                      @blur="commitSermonPassageReference(selectedItem!.id, mainSermonPassage.id)"
+                    /><PageNumberField
+                      v-model="mainSermonPassage.pageNumber"
+                      density="compact"
+                      style="flex: 0 0 170px"
+                      hide-details
+                    />
+                  </div>
+
                   <v-btn-toggle
                     :model-value="mainSermonPassage.displayMode"
                     mandatory
@@ -2853,16 +2965,24 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                     </div>
                     <div v-if="expandedSupportingPassageId === passage.id" class="mt-2 ml-6">
                       <template v-if="editingSermonPassageId === passage.id">
-                        <v-text-field
-                          v-model="sermonPassageReferenceDrafts[passage.id]"
-                          label="Reference"
-                          placeholder="e.g. John 3:16-17"
-                          variant="outlined"
-                          density="compact"
-                          style="max-width: 460px"
-                          class="mb-2"
-                          @blur="commitSermonPassageReference(selectedItem!.id, passage.id)"
-                        />
+                        <div class="d-flex ga-3 mb-4">
+                          <v-text-field
+                            v-model="sermonPassageReferenceDrafts[passage.id]"
+                            label="Reference"
+                            placeholder="e.g. John 3:16-17"
+                            variant="outlined"
+                            density="compact"
+                            hide-details
+                            style="max-width: 460px"
+                            @blur="commitSermonPassageReference(selectedItem!.id, passage.id)"
+                          /><PageNumberField
+                            v-model="passage.pageNumber"
+                            density="compact"
+                            style="flex: 0 0 170px"
+                            hide-details
+                          />
+                        </div>
+
                         <v-btn-toggle
                           :model-value="passage.displayMode"
                           mandatory
@@ -3193,7 +3313,7 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                       paddingLeft: '9px',
                     },
               ]"
-              @click="goLive(flatSlides.findIndex((s) => s.itemIndex === selectedItemIndex))"
+              @click="goLive(selectedItemFirstFlatIndex)"
             >
               <div class="text-body-2">Click to make this item live.</div>
             </div>
@@ -3306,7 +3426,7 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                       paddingLeft: '9px',
                     },
               ]"
-              @click="goLive(flatSlides.findIndex((s) => s.itemIndex === selectedItemIndex))"
+              @click="goLive(selectedItemFirstFlatIndex)"
             >
               <div class="text-body-2">Click to make this item live.</div>
             </div>
@@ -3394,7 +3514,7 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
       :current-slide-label="currentSlideLabel"
       :live-context-snippet="liveContextSnippet"
       :background-only="backgroundOnly"
-      :background-only-disabled="!liveSlide"
+      :background-only-disabled="!liveSlide || !!liveSlide.blank"
       :is-blank-screen="isBlankScreen"
       :live-video="liveVideo"
       :live-video-title="liveSlide?.itemLabel ?? ''"
@@ -3970,8 +4090,55 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
   border-left: 5px solid rgb(var(--v-theme-error));
   padding-left: 7px;
 }
+/* Picked but not on screen: blue against the live row's red. After --live so a row that is both
+ * keeps its red bar and only gains the outline. */
+.slide-row--picked {
+  border-color: rgb(var(--v-theme-primary));
+  box-shadow: 0 0 0 1px rgb(var(--v-theme-primary));
+}
+.slide-row--picked:not(.slide-row--live) {
+  background: rgba(var(--v-theme-primary), 0.14);
+}
+.slide-row--picked.slide-row--live {
+  border-left-color: rgb(var(--v-theme-error));
+}
+.slide-row-pick-hint {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: rgb(var(--v-theme-primary));
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+/* No Enter key to press on a tablet. */
+@media (hover: none) {
+  .slide-row-pick-hint {
+    display: none;
+  }
+}
+.slide-row-pick-hint kbd,
+.editor-hint kbd {
+  display: inline-block;
+  padding: 3px 6px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.25);
+  border-radius: 4px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  color: rgb(var(--v-theme-on-surface));
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+}
 .sermon-flow-entry {
   min-width: 0;
+}
+/* Clear of the sticky heading when scrolled to, with room for the passage's name above a page. */
+.sermon-flow-entry .slide-row {
+  scroll-margin: 116px 0 16px;
+}
+.sermon-flow-detail .slide-row {
+  scroll-margin-top: 210px;
 }
 .sermon-flow-entry > .slide-row {
   align-items: center;

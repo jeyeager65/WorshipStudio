@@ -161,10 +161,9 @@ describe('report builders', () => {
     // No leading generic "Team & Building" paragraph heading — the first block is already the
     // first real roster group's own list, headed by its own category name.
     expect(rosterBlocks.every((block) => block.kind !== 'paragraph')).toBe(true)
-    expect(rosterBlocks.map((block) => (block.kind === 'list' ? block.heading : undefined))).toEqual([
-      'Praise Team',
-      'Building',
-    ])
+    expect(
+      rosterBlocks.map((block) => (block.kind === 'list' ? block.heading : undefined)),
+    ).toEqual(['Praise Team', 'Building'])
   })
 })
 
@@ -212,8 +211,8 @@ describe('report renderers', () => {
       '2026-08-02',
       {
         title: 'Announcements',
-        upcoming: [{ dateLabel: 'Aug 9', text: 'Church picnic' }],
-        general: [{ text: 'Nursery volunteers needed' }],
+        upcoming: [{ lead: 'Aug 9', text: 'Church picnic' }],
+        general: [{ lead: 'Nursery', text: 'volunteers needed' }],
         servingSchedule: {
           headers: ['Role', 'This Week', 'Next Week'],
           rows: [{ role: 'Nursery', thisWeek: ['Alex'], nextWeek: ['TBD'] }],

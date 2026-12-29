@@ -2,13 +2,12 @@ import type { Service } from '@/models/service'
 import type { Announcement } from '@/models/announcement'
 import type { BulletinSettings } from '@/models/settings'
 import { splitForBulletin } from '@/utils/announcementVisibility'
-import { localCalendarDate } from '@/utils/calendarDate'
+import { addCalendarDays } from '@/utils/calendarDate'
 
 export interface BulletinPage2Line {
-  /** Date lead-in for an Upcoming entry (e.g. "June 7", "June 14–18", or "Starting August 24"
-   *  for a long-running window — see announcementDateLabel), absent for a general/standing
-   *  announcement. */
-  dateLabel?: string
+  /** The bold start of the line: a date for an Upcoming entry (e.g. "June 7", "June 14–June 18" or
+   *  "Today 5pm" — see announcementLead), the topic for an Announcements entry. */
+  lead?: string
   text: string
 }
 
@@ -76,23 +75,24 @@ function announcementDateLabel(
   return time ? `${range} ${time}` : range
 }
 
+/** What an entry's line starts with, in bold, on the bulletin for `serviceDate`. */
+export function announcementLead(a: Announcement, serviceDate: string): string | undefined {
+  if (!a.eventDate) return a.topic || undefined
+  const endDate = a.eventEndDate && a.eventEndDate !== a.eventDate ? a.eventEndDate : undefined
+  // Nobody reads "January 24" on January 24. A range keeps its dates, since "Today" would hide
+  // that it carries on.
+  if (a.eventDate === serviceDate && !endDate) return a.eventTime ? `Today ${a.eventTime}` : 'Today'
+  const referenceYear = new Date(`${serviceDate}T00:00:00`).getFullYear()
+  return announcementDateLabel(a.eventDate, endDate, a.eventTime, referenceYear)
+}
+
 /** The service, of the same recurring type, dated exactly 7 days after `current` — the
  *  bulletin's "Next Week" for the serving schedule. Not just "whichever service comes next
  *  chronologically," since a church's other recurring service types (evening, midweek) can fall
  *  in between. Undefined (not an error) when that occurrence hasn't been created yet. */
 export function findNextWeekService(services: Service[], current: Service): Service | undefined {
-  const nextDate = addDays(current.date, 7)
+  const nextDate = addCalendarDays(current.date, 7)
   return services.find((s) => s.serviceTypeId === current.serviceTypeId && s.date === nextDate)
-}
-
-// Service dates have no timezone semantics — toISOString() would first convert to UTC and can
-// return the wrong calendar day near local midnight in timezones ahead of UTC (see
-// calendarDate.ts's own doc comment). localCalendarDate reads the local getFullYear/Month/Date
-// fields instead, so the round-trip through this Date object stays on the intended calendar day.
-function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T00:00:00`)
-  d.setDate(d.getDate() + days)
-  return localCalendarDate(d)
 }
 
 function namesForRole(
@@ -145,15 +145,15 @@ export function buildBulletinPage2(
   const { upcoming, general } = bulletin.page2.announcements.enabled
     ? splitForBulletin(announcements, service.date)
     : { upcoming: [], general: [] }
-  const referenceYear = new Date(`${service.date}T00:00:00`).getFullYear()
+  const toLine = (a: Announcement): BulletinPage2Line => ({
+    lead: announcementLead(a, service.date),
+    text: a.text,
+  })
 
   return {
     title: bulletin.page2.title,
-    upcoming: upcoming.map((a) => ({
-      dateLabel: announcementDateLabel(a.eventDate!, a.eventEndDate, a.eventTime, referenceYear),
-      text: a.text,
-    })),
-    general: general.map((a) => ({ text: a.text })),
+    upcoming: upcoming.map(toLine),
+    general: general.map(toLine),
     servingSchedule: bulletin.page2.servingSchedule.enabled
       ? buildServingSchedule(
           bulletin.page2.servingSchedule.roleIds,

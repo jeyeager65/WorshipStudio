@@ -33,6 +33,9 @@ fn default_library_settings() -> LibrarySettings {
         // KJV is bundled and always resolvable with zero configuration, so it's the sensible
         // default for a brand-new library rather than leaving the picker with nothing selected.
         default_translation_code: Some("KJV".to_string()),
+        show_page_number_on_full_text: false,
+        show_page_number_on_reference_only: false,
+        blank_between_items: true,
         media_max_synced_file_size_mb: 50,
         font_sizes_px: FontSizesPx::default(),
         bulletin: BulletinSettings::default(),

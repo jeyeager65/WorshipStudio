@@ -1,7 +1,7 @@
 /**
  * Line-icon badges for the "Modern" bulletin style — real path data from Material Design Icons
  * (`@mdi/js`, the same icon set already used everywhere else in this app via `mdi-*` names),
- * not hand-drawn. Each badge wraps one icon's 24x24 path in a soft rounded-square background.
+ * not hand-drawn (except the chalice, which that set has no equivalent of). Each badge wraps one icon's 24x24 path in a soft rounded-square background.
  * Monochrome only (this prints on a black-and-white laser printer).
  */
 import {
@@ -37,10 +37,15 @@ const BADGE_STROKE = '#CCCCCC'
 const BADGE_CORNER_RADIUS = 9
 
 function badge(path: string): string {
+  return badgeAround(`<path d="${path}" fill="${INK}"/>`)
+}
+
+/** `artwork` is any SVG markup drawn on the same 24x24 grid as the MDI paths. */
+function badgeAround(artwork: string): string {
   return `<svg width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" xmlns="http://www.w3.org/2000/svg">
     <rect x="0.5" y="0.5" width="${SIZE - 1}" height="${SIZE - 1}" rx="${BADGE_CORNER_RADIUS}" ry="${BADGE_CORNER_RADIUS}" fill="${BADGE_FILL}" stroke="${BADGE_STROKE}" stroke-width="1"/>
     <g transform="translate(${ICON_OFFSET}, ${ICON_OFFSET}) scale(${ICON_SCALE})">
-      <path d="${path}" fill="${INK}"/>
+      ${artwork}
     </g>
   </svg>`
 }
@@ -59,6 +64,12 @@ export const iconPrayer = badge(mdiHandsPray)
 export const iconCross = badge(mdiCrossOutline)
 /** Tithes and Offerings. */
 export const iconGift = badge(mdiGiftOutline)
+/** The Lord's Supper / Communion. MDI's nearest icon is a stemmed wine glass that reads as a
+ *  restaurant's, so this is a plain chalice drawn to match the other icons' outline weight. */
+export const iconChalice = badgeAround(
+  `<g fill="none" stroke="${INK}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">` +
+    `<path d="M6 3H18C18 9 15.8 12.5 12 12.5S6 9 6 3Z"/><path d="M12 12.5V20.5M8 20.5H16"/></g>`,
+)
 /** Silent Reflection. */
 export const iconCandle = badge(mdiCandle)
 /** Footer sections whose title is a "Thought to Ponder"-style reflection. */

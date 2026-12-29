@@ -118,6 +118,7 @@ export const seedLibrarySettings: LibrarySettings = {
   },
   apiBibleTranslations: [],
   defaultTranslationCode: 'KJV',
+  blankBetweenItems: true,
   mediaMaxSyncedFileSizeMb: 50,
   fontSizesPx: {
     scripture: { min: 72, max: 120 },

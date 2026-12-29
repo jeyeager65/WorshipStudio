@@ -74,7 +74,7 @@ is busy — never a problem). `e2e/helpers/harness.js`'s `onPrepare` calls
 disposable server from someone's live working session.
 
 Before any e2e run (`npm test`, `npx wdio run wdio.conf.js --spec ...`,
-`npm run capture:screenshots`, `npm run record:overview`):
+`npm run capture:screenshots`, `npm run record:videos`):
 
 ```sh
 netstat -ano | grep ':5173' | grep LISTENING   # Windows; lsof -i :5173 elsewhere

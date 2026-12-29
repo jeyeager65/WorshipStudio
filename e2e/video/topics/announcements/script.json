@@ -1,0 +1,20 @@
+[
+  { "id": "01-intro", "text": "Here's how to look after the announcements in your bulletin, from adding a new one to printing the finished page." },
+  { "id": "02-page", "text": "The Announcements page opens on next Sunday's bulletin. On the left is what will print. On the right is everything that won't, yet." },
+  { "id": "03-upcoming", "text": "Upcoming is for events. Each one starts with its date, they print in date order, and they drop off by themselves once they're over." },
+  { "id": "04-topics", "text": "Announcements start with a topic instead, and stay on every bulletin until you take them off." },
+  { "id": "05-add", "text": "To add something, choose Add, and say where it goes. This one's an event, so it needs a date, and a time if you have one." },
+  { "id": "06-text", "text": "Then write the announcement itself." },
+  { "id": "07-preview", "text": "How It Prints shows the line exactly as it will appear. When it reads well, save it." },
+  { "id": "08-added", "text": "It takes its place in date order." },
+  { "id": "09-later", "text": "Is it too early to mention something? Choose Take Off, and pick the Sunday it should come back. Until then, it waits under Starts Later." },
+  { "id": "10-taken-off", "text": "An announcement with a topic comes straight off, and moves to Taken Off. If you change your mind, put it back." },
+  { "id": "11-reorder", "text": "Drag announcements by the handle to change the order they print in." },
+  { "id": "12-look-ahead", "text": "Use the arrows to look ahead. A week later, the event we held back has returned, all by itself." },
+  { "id": "13-open-bulletin", "text": "Back on next Sunday, Open Bulletin shows the whole thing: the order of worship first, and your announcements below it." },
+  { "id": "14-open-pdf", "text": "To print it, leave the style on Modern, and choose Open PDF. You'll be asked where to save it, and then it opens." },
+  { "id": "15-pdf", "text": "Here's the finished bulletin, on one sheet. The order of worship is on one half, and your announcements are on the other." },
+  { "id": "16-pdf-close", "text": "There's the event we added, with its date in bold, and the announcements in the order we chose." },
+  { "id": "17-edit", "text": "If you spot something to fix, Edit Announcements takes you straight back to that Sunday." },
+  { "id": "18-outro", "text": "That's all there is to it. Each week, check next Sunday, add what's new, and print." }
+]

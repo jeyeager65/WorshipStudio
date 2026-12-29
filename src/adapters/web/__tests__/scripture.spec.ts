@@ -55,6 +55,25 @@ describe('resolveEsv', () => {
     expect(requestedHeaders).toEqual({ Authorization: 'Token test-key' })
   })
 
+  it('asks for every range of a reference that skips verses, and joins what comes back', async () => {
+    let query: string | null = null
+    vi.stubGlobal('fetch', async (url: URL) => {
+      query = url.searchParams.get('q')
+      return jsonResponse({ passages: ['[1] Oh give thanks', '[24] This is the day'] })
+    })
+
+    const result = await resolveEsv('Psalm 118:1, 24', 'test-key')
+
+    expect(query).toBe('Psalm 118:1;Psalm 118:24')
+    expect(result.reference).toBe('Psalm 118:1, 24')
+    expect(result.verses.map((v) => v.number)).toEqual([1, 24])
+  })
+
+  it('fails rather than dropping a range the API returned nothing for', async () => {
+    vi.stubGlobal('fetch', async () => jsonResponse({ passages: ['[1] Oh give thanks'] }))
+    await expect(resolveEsv('Psalm 118:1, 24', 'test-key')).rejects.toThrow(/no text for part of/)
+  })
+
   it('rejects an invalid reference before making a request', async () => {
     const fetchSpy = vi.fn()
     vi.stubGlobal('fetch', fetchSpy)
@@ -158,5 +177,22 @@ describe('listApiBibleCatalog', () => {
   it('throws when the API responds with a non-success status', async () => {
     vi.stubGlobal('fetch', async () => jsonResponse({}, false, 403))
     await expect(listApiBibleCatalog('bad-key')).rejects.toThrow(/api.bible request failed \(403\)/)
+  })
+})
+
+describe('resolveApiBible with several ranges', () => {
+  it('requests each range separately and joins them', async () => {
+    const passageIds: string[] = []
+    vi.stubGlobal('fetch', async (url: URL) => {
+      passageIds.push(url.pathname.split('/').at(-1)!)
+      const content = passageIds.length === 1 ? '[1] Give thanks' : '[24] The Lord has done it'
+      return jsonResponse({ data: { content, copyright: 'NIV' } })
+    })
+
+    const result = await resolveApiBible('Psalm 118:1, 24-26', 'bible', 'NIV', 'test-key')
+
+    expect(passageIds).toEqual(['PSA.118.1', 'PSA.118.24-PSA.118.26'])
+    expect(result.reference).toBe('Psalm 118:1, 24-26')
+    expect(result.verses.map((v) => v.number)).toEqual([1, 24])
   })
 })
