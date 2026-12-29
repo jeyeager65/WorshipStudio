@@ -10,6 +10,7 @@ import {
   iconPrayer,
   iconCross,
   iconGift,
+  iconChalice,
   iconCandle,
   iconThought,
   iconAnnounce,
@@ -196,7 +197,6 @@ function uppercaseDateLine(dateLine: string): Content[] {
  *  and Confession"), so this also does simple keyword matching against that label. */
 function iconForLine(line: OrderOfWorshipLine): string {
   const label = (line.role ?? '').toLowerCase()
-  if (line.kind === 'song') return iconMusic
   if (line.kind === 'sermon') return iconCross
   if (line.kind === 'video') return iconVideo
   if (line.kind === 'external-app') {
@@ -204,6 +204,9 @@ function iconForLine(line: OrderOfWorshipLine): string {
     if (line.externalAppKind === 'video') return iconVideo
     return iconApplication
   }
+  // Ahead of the song check: a song sung during the Lord's Supper is labelled as that moment.
+  if (/lord['’]?s supper|communion/.test(label)) return iconChalice
+  if (line.kind === 'song') return iconMusic
   if (label.includes('announce')) return iconAnnounce
   if (label.includes('welcome')) return iconPeople
   if (label.includes('reflect')) return iconCandle
@@ -227,21 +230,25 @@ function stripTrailingColon(text: string): string {
 interface LineGroup {
   icon: string
   first: OrderOfWorshipLine
-  /** Additional song titles folded into this same row — matches how a multi-song worship set
-   *  already reads as one flowing block elsewhere (see separatorBefore's own doc comment). */
-  extraSongTexts: string[]
+  /** Additional songs folded into this same row — matches how a multi-song worship set already
+   *  reads as one flowing block elsewhere (see separatorBefore's own doc comment). Each keeps its
+   *  own note; none has a role, since a labelled song always starts a row (see lineGroups). */
+  extraSongs: OrderOfWorshipLine[]
 }
 
-function lineGroups(lines: OrderOfWorshipLine[]): LineGroup[] {
+/** Exported for tests — which lines share a row isn't visible from the finished PDF's bytes. */
+export function lineGroups(lines: OrderOfWorshipLine[]): LineGroup[] {
   const groups: LineGroup[] = []
   for (const line of lines) {
+    // A song with its own label ("The Lord's Supper", "Closing Song") is a separate moment in the
+    // service, not the next song of a set, even when it directly follows another song.
     const isSongContinuation =
-      line.kind === 'song' && line.separatorBefore === false && groups.length > 0
+      line.kind === 'song' && line.separatorBefore === false && !line.role && groups.length > 0
     if (isSongContinuation) {
-      groups[groups.length - 1]!.extraSongTexts.push(line.text)
+      groups[groups.length - 1]!.extraSongs.push(line)
       continue
     }
-    groups.push({ icon: iconForLine(line), first: line, extraSongTexts: [] })
+    groups.push({ icon: iconForLine(line), first: line, extraSongs: [] })
   }
   return groups
 }
@@ -256,8 +263,13 @@ const ROW_COLUMN_GAP = 10
 // silently forcing the whole first page-column to grow at the second column's expense.
 const LINE_DIVIDER_INSET = ICON_COLUMN_WIDTH + ROW_COLUMN_GAP
 
+function noteLine(note: string | undefined): Content[] {
+  if (!note) return []
+  return [{ text: note, italics: true, fontSize: 9, color: MUTED, margin: [0, 1, 0, 0] }]
+}
+
 function renderGroup(group: LineGroup, isLast: boolean): Content[] {
-  const { first, extraSongTexts } = group
+  const { first, extraSongs } = group
   const roleText = first.role ? stripTrailingColon(first.role).toUpperCase() : undefined
 
   const titleLine: Content = {
@@ -282,7 +294,7 @@ function renderGroup(group: LineGroup, isLast: boolean): Content[] {
   // single-line case down by half the icon/text height difference centers it against the icon;
   // rows with extra song lines or a note are already taller than the icon on their own, so they
   // stay top-aligned (unchanged) rather than getting pushed needlessly further down.
-  const isSingleLine = extraSongTexts.length === 0 && !first.note
+  const isSingleLine = extraSongs.length === 0 && !first.note
   const textColumnMarginTop = isSingleLine ? 4.5 : 0
 
   const row: Content = {
@@ -293,18 +305,11 @@ function renderGroup(group: LineGroup, isLast: boolean): Content[] {
         margin: [0, textColumnMarginTop, 0, 0] as [number, number, number, number],
         stack: [
           titleLine,
-          ...extraSongTexts.map((text): Content => ({ text, fontSize: 10, margin: [0, 1, 0, 0] })),
-          ...(first.note
-            ? [
-                {
-                  text: first.note,
-                  italics: true,
-                  fontSize: 9,
-                  color: MUTED,
-                  margin: [0, 1, 0, 0],
-                } as Content,
-              ]
-            : []),
+          ...noteLine(first.note),
+          ...extraSongs.flatMap((song): Content[] => [
+            { text: song.text, fontSize: 10, margin: [0, 1, 0, 0] },
+            ...noteLine(song.note),
+          ]),
         ],
       },
     ],
