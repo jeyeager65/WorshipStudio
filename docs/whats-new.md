@@ -15,8 +15,8 @@ full list of changes, down to the individual commit.
 ::: warning Update every computer before using what's new
 Computers on different versions can still share a library, but one running 0.9.1 or earlier removes
 page numbers from a service it saves, and the topic and order from an announcement it saves. It also
-can't show the longer scripture references. Saving Settings on one also turns off the new page number
-and blank slide settings.
+can't show the longer scripture references. Saving Settings on one also puts the new page number
+and blank slide settings back to how they started.
 :::
 
 **New**
@@ -34,9 +34,13 @@ and blank slide settings.
   it on screen, separately for Full Text and Reference Only slides.
 - **Longer scripture references.** Skip verses, take in whole chapters, or read from several chapters
   of a book, as in "John 3:16-17; 4; 5:3". The slide names the part being read.
-- **A blank slide between items.** Turn it on in [Settings → Presenting](/settings) and the words clear
-  when an item ends, leaving the background up until you press Next again. It's off to start with. See
-  [Presenting](/presenting#a-blank-between-items).
+- **A blank slide between items.** The words now clear when an item ends, leaving the background up
+  until you press Next again. If you'd rather go straight to the next item, turn it off in
+  [Settings → Presenting](/settings). See [Presenting](/presenting#a-blank-between-items).
+- **See a song's slides while you edit it.** The [song editor](/songs#see-how-the-slides-break) shows
+  how each verse will look on screen as you type. It also points out a long line that's making a
+  whole verse small, so you can split it. **Edit Song** in a service takes you straight there and
+  back.
 - **Video tutorials.** Six short, narrated walkthroughs cover a quick tour, building a service,
   adding a song, presenting on Sunday, setting up another computer and bulletin announcements. Find
   them under [Video Tutorials](/tutorials) in Help.
