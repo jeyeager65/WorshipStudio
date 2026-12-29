@@ -19,7 +19,20 @@ its own text. A separate **Default Arrangement** panel decides the actual play o
 blocks from that list and dragging them into place; this arrangement is what gets copied into a
 service when you add the song.
 
-![Song editor, showing a song's lyric blocks](/screenshots/song-editor.webp)
+![Song editor, showing a song's lyric blocks, with the slide preview and default arrangement beside them](/screenshots/song-editor.webp)
+
+## See how the slides break
+
+**Slide Preview** shows the block you're editing as it will look on screen, and changes as you
+type. **Preview All** shows every block at once; click one to go to its lyrics.
+
+Lines only break at punctuation, such as a comma or a semicolon, and all the words on a slide are
+the same size. So one long line without any punctuation makes the whole slide small. When that
+happens the block says **Text is small** and names the line. Press <kbd>Enter</kbd> where you'd
+like it to split.
+
+The preview uses your default song [theme](/themes). A service that gives the song a different
+theme may break it differently.
 
 ## Using songs in a service
 
@@ -31,6 +44,10 @@ service without touching the song itself. In the Service Workspace, select the s
 **Edit Arrangement**: blocks can then be dragged into a different order, removed, or added back
 from the chips below, and **Reset to song default** undoes the lot. Click **Done** when you're
 finished.
+
+To change the words themselves, click **Edit Song**. It opens the song at the verse you're on, and
+**Back to Service** returns you to the same place. Changes to a song show up in every service that
+uses it.
 
 ::: tip Why it's behind a button
 Removing a block here doesn't ask you to confirm — being asked on every tap would make building

@@ -144,7 +144,10 @@ export function withBlanksBetweenItems(slides: FlatSlide[]): FlatSlide[] {
 // collection citation) is more useful to a congregation following along in print than the
 // operator-facing block label ("Chorus") ever was. Empty string (not undefined) when the song
 // has no collections, so the caller can tell "no footer" apart from "not a song".
-function formatSongFooter(song: Song, collectionDefinitions: SongCollectionDefinition[]): string {
+export function formatSongFooter(
+  song: Song,
+  collectionDefinitions: SongCollectionDefinition[],
+): string {
   const entry = song.collections[0]
   if (!entry?.collectionId) return ''
   // Prefer the abbreviation (matches the printed bulletin's own citation style, orderOfWorship.ts)

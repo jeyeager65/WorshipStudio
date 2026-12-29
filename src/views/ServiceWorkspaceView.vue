@@ -412,6 +412,9 @@ onMounted(async () => {
     workspaceLoading.value = false
     return
   }
+  // Coming back from editing a song that was opened from here (see editSongRoute).
+  const returningTo = service.value.items.findIndex((item) => item.id === route.query.item)
+  if (returningTo !== -1) selectedItemIndex.value = returningTo
   // A freshly created service is inherently unsaved — starting dirty (rather than false, as
   // for an existing service) enables the Save button and the router guard's
   // leave-without-saving warning immediately, so it's never silently lost with no way to
@@ -1048,6 +1051,19 @@ function removeSermonFlowEntry(entry: SermonFlowRow) {
 const selectedSong = computed<Song | undefined>(() => {
   const item = selectedItem.value
   return item?.type === 'song' ? songsById.value.get(item.songId) : undefined
+})
+// Opens the song at the block that was last clicked here, if any, and comes back to this item.
+const editSongRoute = computed(() => {
+  const item = selectedItem.value
+  if (item?.type !== 'song' || !service.value) return undefined
+  const block = item.arrangement.sequence.find(
+    (_, index) => flatIndex.value !== -1 && flatIndex.value === slideFlatIndex(item.id, index),
+  )
+  const returnTo = router.resolve({
+    path: route.path,
+    query: { ...route.query, item: item.id },
+  }).fullPath
+  return { path: `/library/songs/${item.songId}`, query: { ...(block ? { block } : {}), returnTo } }
 })
 // Covers both slide-ref (resolved via the library) and text-slide (service-owned data) —
 // both are just a named sequence of slides, played in order, no per-service arrangement
@@ -1735,9 +1751,8 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
               >
                 Change Song
               </v-btn>
-              <!-- "Arrangement", not "Song": the song's own lyrics are edited in the Song
-                   Library, and this only reorders/adds/removes blocks for this one service.
-                   Sitting next to "Change Song" makes that distinction worth spelling out. -->
+              <!-- "Arrangement", not "Song": this only reorders/adds/removes blocks for this one
+                   service. Edit Song goes to the lyrics themselves, shared by every service. -->
               <v-btn
                 variant="text"
                 size="small"
@@ -1746,6 +1761,15 @@ function updateRolePerson(roleId: string, personId: string | undefined) {
                 @click="arrangementEditMode = !arrangementEditMode"
               >
                 {{ arrangementEditMode ? 'Done' : 'Edit Arrangement' }}
+              </v-btn>
+              <v-btn
+                variant="text"
+                size="small"
+                color="secondary"
+                prepend-icon="mdi-music-note-outline"
+                @click="editSongRoute && router.push(editSongRoute)"
+              >
+                Edit Song
               </v-btn>
             </div>
             <!-- Reordering is part of editing the arrangement, not part of looking at it. Outside
